@@ -9,8 +9,8 @@ A **top-down 2.5D** survival game made in Unity for the course *Introducere în 
 You are alone on a wild map and you have to gather resources to survive.
 
 - **Genre:** survival, top-down 2.5D (tilted top-down camera)
-- **Core mechanic:** explore the map and gather wood, stone and berries.
-- **Planned after Sprint 1:** hunger, day/night cycle, monsters at night, crafting.
+- **Core mechanics:** explore the map, gather wood, stone and berries, manage hunger, survive the day/night cycle, and craft campfires.
+- **Planned next:** monsters at night, expanded crafting, additional audio feedback.
 
 ## Team
 
@@ -24,7 +24,7 @@ You are alone on a wild map and you have to gather resources to survive.
 
 ## How to run the game
 
-**Ready-made build (Windows 10/11, no Unity needed):** unzip `Build_Executabil/ProiectGamedev_Sprint1_Windows.zip` and run `ProiectGamedev.exe` (details in [`Build_Executabil/`](Build_Executabil/)).
+**Ready-made build (Windows 10/11, no Unity needed):** download the latest `.zip` from [GitHub Releases](https://github.com/Geo636-bot/Proiect_Gamedev/releases), unzip it, and run `ProiectGamedev.exe`.
 
 **From Unity:**
 
@@ -42,9 +42,12 @@ No credentials or external services are needed.
 | WASD / arrow keys (left stick on gamepad) | move |
 | Left Shift | sprint |
 | E (A / Cross on gamepad) | gather the nearby resource |
+| F (X / Square on gamepad) | eat a berry (+25 hunger) |
+| C (Y / Triangle on gamepad) | craft a campfire (3 Wood, 2 Stone) or refuel nearby (1 Wood) |
 | Mouse wheel | zoom (3 levels) |
+| Esc (Start on gamepad) | pause / resume |
 
-Each press of **E** takes one unit from the resource. When the resource is empty, it disappears from the map.
+Each press of **E** takes one unit from the resource. When the resource is empty, it disappears from the map. Hunger drains over time (faster while sprinting, slower near a lit campfire); reaching 0% ends the run.
 
 ## Architecture
 
@@ -54,29 +57,37 @@ Unity 6 project (URP) with the Input System and uGUI + TextMeshPro packages.
 Assets/
   _Scenes/Game.unity          main scene
   _Scripts/
-    World/      ResourceType, ResourceNode, WorldGenerator
-    Player/     PlayerMovement, PlayerInventory, PlayerGatherer
+    World/      ResourceType, ResourceNode, WorldGenerator, DayNightCycle, Campfire
+    Player/     PlayerMovement, PlayerInventory, PlayerGatherer, PlayerHunger, CampfireCrafter
     Camera/     CameraFollow
-    UI/         HUDController
+    UI/         HUDController, HungerBarUI, DayClockUI, PauseMenuController
     Audio/      AudioManager
+    Systems/    SurvivalSystemsBootstrap
   _Prefabs/World/             Tree (+ variant Tree_Pine), Rock (+ variant Rock_Big), BerryBush
   _Input/                     PlayerControls.inputactions + the C# class generated from it
   _Materials/  _Audio/        materials, music and sound effects
   Settings/                   URP settings
 Rapoarte_Sprint/              sprint reports
-Build_Executabil/             Windows build
 ```
 
 | Script | What it does |
 |---|---|
 | `WorldGenerator` | Spawner: at start it scatters trees, rocks and bushes at random (with a minimum distance between them and a free area around the player). The objects become children of the `ResourceSpawner` object. |
 | `ResourceNode` | A resource on the map (type, name, amount). Each gather takes one unit and plays a small visual effect. |
+| `DayNightCycle` | Advances the in-game clock (`90s` per day) across Dawn, Day, Dusk and Night, updating directional light and ambient colors and firing day/phase events. |
+| `Campfire` | Lit campfire placed in the world; burns fuel over time, illuminates the night, and halves hunger drain for nearby players. |
 | `PlayerMovement` | Reads the input (Input System) in `Update` and moves the `Rigidbody` in `FixedUpdate`, relative to the camera. |
 | `PlayerGatherer` | 10 times per second it looks for the closest resource (`OverlapSphere` + the `Resource` tag + `TryGetComponent`) and gathers it when E is pressed. |
 | `PlayerInventory` | Counts the resources and reports changes through a C# event. |
+| `PlayerHunger` | Drains hunger over time (1.5× while sprinting, 0.5× near a lit campfire), lets the player eat berries with F, and triggers `Starved` at 0%. |
+| `CampfireCrafter` | Crafts and places a `Campfire` in front of the player (3 Wood + 2 Stone) or refuels a nearby one (1 Wood) with C. |
 | `CameraFollow` | Top-down camera that follows the player smoothly (exponential smoothing, as in lecture 4), with 3 zoom levels. |
 | `HUDController` | Shows the resources and the possible action near a resource (`[E] Chop` / `Break` / `Gather`). It updates only on events, not every frame. |
+| `HungerBarUI` | Displays the player's hunger percentage, color-coded bar, low-hunger pulse, and `[F] Eat Berry` hint. |
+| `DayClockUI` | Top-center HUD badge showing the current day, phase, and time of day. |
+| `PauseMenuController` | Handles Esc pause/resume, master volume slider, restart, quit, and the starvation Game Over screen. |
 | `AudioManager` | Looping background music and sound effects when gathering (`PlayOneShot`, with a slightly different pitch each time). |
+| `SurvivalSystemsBootstrap` | Automatically wires Sprint 3 survival components into gameplay scenes on load without modifying `Game.unity`. |
 
 The scene hierarchy is grouped under separator objects: `--- CAMERA ---`, `--- ENVIRONMENT ---`, `--- PLAYER ---`, `--- UI ---`, `--- AUDIO ---`.
 
@@ -91,7 +102,22 @@ The scene hierarchy is grouped under separator objects: `--- CAMERA ---`, `--- E
 | Background music and gather sound effects | Andrei | ✅ |
 | Windows build and documentation | Sergiu | ✅ |
 
-**Next sprint:** hunger bar, day/night cycle, first monsters, pause menu.
+## Sprint 2
+
+No separate Sprint 2 delivery was published; the planned Sprint 2 survival features were carried over and consolidated into Sprint 3.
+
+## Sprint 3
+
+| Goal | Status |
+|---|---|
+| Hunger system, eating berries (`F`), and hunger HUD bar | ✅ |
+| Day/night cycle lighting and day/phase clock HUD | ✅ |
+| Campfire crafting (`C`), refueling, night light, and warmth bonus | ✅ |
+| Pause menu (Esc) with volume slider and starvation Game Over screen | ✅ |
+| Moved Windows executable distribution to GitHub Releases | ✅ |
+| Night monsters | 🔄 |
+
+**Next:** night monsters, additional crafting recipes, and dedicated eat/campfire sound effects.
 
 Sprint reports go in [`Rapoarte_Sprint/`](Rapoarte_Sprint/).
 
