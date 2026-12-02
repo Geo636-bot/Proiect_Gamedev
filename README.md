@@ -119,6 +119,17 @@ No separate Sprint 2 delivery was published; the planned Sprint 2 survival featu
 
 **Next:** night monsters, additional crafting recipes, and dedicated eat/campfire sound effects.
 
+### Extra stuff from George (gameplay)
+
+small things i did this week, didnt touch the hunger/day-night/campfire stuff since that's already done:
+
+- **berry bushes grow back** – before, once you ate all the bushes you just starved, now an empty bush keeps standing (berries disappear) and after **60 sec** they come back. trees and rocks still get destroyed like before. it's the `regrowTime` field on `ResourceNode` (0 = no regrow), only set on the BerryBush prefab for now
+- **stamina for sprint** – sprinting (Shift) uses stamina now, ~4 sec of full sprint. it comes back after you stop for 1 sec. if you go to 0 you're "exhausted" and can't sprint until it's back to 30%. it's all in `PlayerMovement` (inspector values)
+- **stamina bar** – small blue bar under the hunger bar, it only shows up when stamina isn't full. it's added at runtime by `StaminaBootstrap` (same trick as `SurvivalSystemsBootstrap` so we don't all edit Game.unity)
+- **hold E to gather** – you don't have to spam E anymore, holding it keeps gathering every 0.5 sec (pressing still works like before)
+
+known thing: `PlayerHunger` still checks Shift directly, so hunger drains faster while holding Shift even when you're exhausted. could use `PlayerMovement.IsSprinting` instead, will fix later (or Sergiu if you're in there lol)
+
 Sprint reports go in [`Rapoarte_Sprint/`](Rapoarte_Sprint/).
 
 ## Feedback
