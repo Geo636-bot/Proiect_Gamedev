@@ -528,6 +528,7 @@ MonoBehaviour:
   amount: 3
   punchScale: 0.15
   punchDuration: 0.15
+  regrowTime: 60
 --- !u!1 &8000918395575703440
 GameObject:
   m_ObjectHideFlags: 0

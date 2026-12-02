@@ -10,6 +10,7 @@ public class PlayerGatherer : MonoBehaviour
     [Header("Gathering")]
     [SerializeField] private float gatherRadius = 2f;
     [SerializeField] private float gatherCooldown = 0.25f;
+    [SerializeField] private float holdGatherInterval = 0.5f; // when you just hold E
     [SerializeField] private float scanInterval = 0.1f;
     [SerializeField] private LayerMask resourceLayers = ~0;
 
@@ -24,6 +25,7 @@ public class PlayerGatherer : MonoBehaviour
     private readonly Collider[] hits = new Collider[16];
     private float nextGatherTime;
     private float nextScanTime;
+    private float nextHoldGatherTime;
 
     void Awake()
     {
@@ -56,8 +58,12 @@ public class PlayerGatherer : MonoBehaviour
             RefreshTarget();
         }
 
-        if (controls.Player.Interact.WasPressedThisFrame())
+        // press E = gather once, hold E = keep gathering (a bit slower)
+        bool pressed = controls.Player.Interact.WasPressedThisFrame();
+        bool holding = controls.Player.Interact.IsPressed() && Time.time >= nextHoldGatherTime;
+        if (pressed || holding)
         {
+            nextHoldGatherTime = Time.time + holdGatherInterval;
             RefreshTarget();
             TryGather();
         }
@@ -104,6 +110,11 @@ public class PlayerGatherer : MonoBehaviour
         {
             Collider hit = hits[i];
             if (!hit.CompareTag(ResourceTag) || !hit.TryGetComponent(out ResourceNode node))
+            {
+                continue;
+            }
+            // empty bushes waiting to regrow
+            if (node.IsEmpty)
             {
                 continue;
             }

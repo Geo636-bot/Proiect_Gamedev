@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 // player movement (Input System + Rigidbody)
@@ -9,16 +10,34 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float sprintMultiplier = 1.6f;
     [SerializeField] private float turnSpeed = 12f;
 
+    [Header("Stamina (for sprint)")]
+    [SerializeField] private float maxStamina = 100f;
+    [SerializeField] private float staminaDrainPerSecond = 25f; // ~4 sec of sprint
+    [SerializeField] private float staminaRegenPerSecond = 20f;
+    [SerializeField] private float regenDelay = 1f; // wait a bit after sprinting
+    [Range(0f, 1f)]
+    [SerializeField] private float exhaustedRecover = 0.3f; // if you hit 0, need 30% back to sprint again
+
+    public float Stamina { get; private set; }
+    public float MaxStamina => maxStamina;
+    public bool IsExhausted { get; private set; }
+    public bool IsSprinting => isSprinting;
+
+    // (current, max)
+    public event Action<float, float> StaminaChanged;
+
     private Rigidbody rb;
     private Transform cameraTransform;
     private PlayerControls controls;
     private Vector3 moveDirection;
     private bool isSprinting;
+    private float regenStartTime;
 
     void Awake()
     {
         rb = GetComponent<Rigidbody>();
         controls = new PlayerControls();
+        Stamina = maxStamina;
         if (Camera.main != null)
         {
             cameraTransform = Camera.main.transform;
@@ -43,7 +62,6 @@ public class PlayerMovement : MonoBehaviour
     void Update()
     {
         Vector2 input = controls.Player.Move.ReadValue<Vector2>();
-        isSprinting = controls.Player.Sprint.IsPressed();
 
         // camera direction, flat on the ground
         Vector3 forward = cameraTransform != null ? cameraTransform.forward : Vector3.forward;
@@ -55,6 +73,41 @@ public class PlayerMovement : MonoBehaviour
 
         // not faster on diagonals
         moveDirection = Vector3.ClampMagnitude(forward * input.y + right * input.x, 1f);
+
+        // only sprint if we actually move and have stamina
+        bool wantsSprint = controls.Player.Sprint.IsPressed() && moveDirection.sqrMagnitude > 0.01f;
+        isSprinting = wantsSprint && !IsExhausted && Stamina > 0f;
+        UpdateStamina();
+    }
+
+    private void UpdateStamina()
+    {
+        float before = Stamina;
+
+        if (isSprinting)
+        {
+            Stamina = Mathf.Max(0f, Stamina - staminaDrainPerSecond * Time.deltaTime);
+            regenStartTime = Time.time + regenDelay;
+            if (Stamina <= 0f)
+            {
+                IsExhausted = true;
+                isSprinting = false;
+            }
+        }
+        else if (Time.time >= regenStartTime)
+        {
+            Stamina = Mathf.Min(maxStamina, Stamina + staminaRegenPerSecond * Time.deltaTime);
+        }
+
+        if (IsExhausted && Stamina >= maxStamina * exhaustedRecover)
+        {
+            IsExhausted = false;
+        }
+
+        if (Stamina != before)
+        {
+            StaminaChanged?.Invoke(Stamina, maxStamina);
+        }
     }
 
     void FixedUpdate()
