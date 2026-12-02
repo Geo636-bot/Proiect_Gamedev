@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// wires Sprint 2 survival components at runtime if they are not already placed in the scene
+// wires Sprint 3 survival components at runtime if they are not already placed in the scene
 // keeps Game.unity untouched to avoid merge conflicts while multiple teammates edit the project
 public static class SurvivalSystemsBootstrap
 {
