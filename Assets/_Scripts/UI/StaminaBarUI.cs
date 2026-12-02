@@ -70,14 +70,15 @@ public class StaminaBarUI : MonoBehaviour
             return;
         }
 
-        // right under the hunger panel (that one is at y -214, 96 tall)
+        // under the campfire panel (CraftPanel is at y -322, 46 tall)
+        // was overlapping it before oops
         panel = new GameObject("StaminaPanel", typeof(RectTransform), typeof(Image));
         panel.transform.SetParent(canvas.transform, false);
         RectTransform panelRect = panel.GetComponent<RectTransform>();
         panelRect.anchorMin = new Vector2(0f, 1f);
         panelRect.anchorMax = new Vector2(0f, 1f);
         panelRect.pivot = new Vector2(0f, 1f);
-        panelRect.anchoredPosition = new Vector2(24f, -320f);
+        panelRect.anchoredPosition = new Vector2(24f, -380f);
         panelRect.sizeDelta = new Vector2(300f, 52f);
 
         Image bg = panel.GetComponent<Image>();
