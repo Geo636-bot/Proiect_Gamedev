@@ -55,9 +55,24 @@ public class AudioManager : MonoBehaviour
 
     private Coroutine ambientFadeRoutine;
 
+    // cached so we unsubscribe from exactly what we subscribed to
+    private PlayerHunger hunger;
+    private PlayerMovement movement;
+    private CampfireCrafter crafter;
+    private DayNightCycle cycle;
+    private bool started;
+    private bool subscribed;
+    private readonly System.Collections.Generic.HashSet<Campfire> trackedFires = new System.Collections.Generic.HashSet<Campfire>();
+
+    // PlayerHunger, CampfireCrafter and DayNightCycle are added at runtime by
+    // SurvivalSystemsBootstrap (SceneManager.sceneLoaded), which runs AFTER OnEnable
+    // but BEFORE Start. So the first subscription must happen in Start, not OnEnable.
     void OnEnable()
     {
-        Subscribe();
+        if (started)
+        {
+            Subscribe();
+        }
     }
 
     void OnDisable()
@@ -67,6 +82,9 @@ public class AudioManager : MonoBehaviour
 
     void Start()
     {
+        started = true;
+        Subscribe();
+
         if (musicSource != null && backgroundMusic != null)
         {
             musicSource.clip = backgroundMusic;
@@ -80,6 +98,12 @@ public class AudioManager : MonoBehaviour
 
     private void Subscribe()
     {
+        if (subscribed)
+        {
+            return;
+        }
+        subscribed = true;
+
         if (gatherer == null)
         {
             gatherer = FindAnyObjectByType<PlayerGatherer>();
@@ -89,7 +113,7 @@ public class AudioManager : MonoBehaviour
             gatherer.Gathered += OnGathered;
         }
 
-        PlayerHunger hunger = FindAnyObjectByType<PlayerHunger>();
+        hunger = FindAnyObjectByType<PlayerHunger>();
         if (hunger != null)
         {
             hunger.Ate += OnAte;
@@ -97,14 +121,14 @@ public class AudioManager : MonoBehaviour
             hunger.HungerDroppedBelowQuarter += OnHungerDroppedBelowQuarter;
         }
 
-        PlayerMovement movement = FindAnyObjectByType<PlayerMovement>();
+        movement = FindAnyObjectByType<PlayerMovement>();
         if (movement != null)
         {
             movement.TakingStep += OnTakingStep;
             movement.Exhausted += OnExhausted;
         }
 
-        CampfireCrafter crafter = FindAnyObjectByType<CampfireCrafter>();
+        crafter = FindAnyObjectByType<CampfireCrafter>();
         if (crafter != null)
         {
             crafter.CampfireCrafted += OnCampfireCrafted;
@@ -112,7 +136,7 @@ public class AudioManager : MonoBehaviour
             crafter.CampfireFailed += OnCampfireFailed;
         }
 
-        DayNightCycle cycle = FindAnyObjectByType<DayNightCycle>();
+        cycle = FindAnyObjectByType<DayNightCycle>();
         if (cycle != null)
         {
             cycle.NightStarted += OnNightStarted;
@@ -130,12 +154,17 @@ public class AudioManager : MonoBehaviour
 
     private void Unsubscribe()
     {
+        if (!subscribed)
+        {
+            return;
+        }
+        subscribed = false;
+
         if (gatherer != null)
         {
             gatherer.Gathered -= OnGathered;
         }
 
-        PlayerHunger hunger = FindAnyObjectByType<PlayerHunger>();
         if (hunger != null)
         {
             hunger.Ate -= OnAte;
@@ -143,14 +172,12 @@ public class AudioManager : MonoBehaviour
             hunger.HungerDroppedBelowQuarter -= OnHungerDroppedBelowQuarter;
         }
 
-        PlayerMovement movement = FindAnyObjectByType<PlayerMovement>();
         if (movement != null)
         {
             movement.TakingStep -= OnTakingStep;
             movement.Exhausted -= OnExhausted;
         }
 
-        CampfireCrafter crafter = FindAnyObjectByType<CampfireCrafter>();
         if (crafter != null)
         {
             crafter.CampfireCrafted -= OnCampfireCrafted;
@@ -158,7 +185,6 @@ public class AudioManager : MonoBehaviour
             crafter.CampfireFailed -= OnCampfireFailed;
         }
 
-        DayNightCycle cycle = FindAnyObjectByType<DayNightCycle>();
         if (cycle != null)
         {
             cycle.NightStarted -= OnNightStarted;
@@ -168,39 +194,51 @@ public class AudioManager : MonoBehaviour
         ResourceNode.Depleted -= OnResourceDepleted;
         ResourceNode.Regrew -= OnResourceRegrew;
 
-        foreach (Campfire fire in FindObjectsByType<Campfire>())
+        foreach (Campfire fire in trackedFires)
         {
-            UnsubscribeFromCampfire(fire);
+            if (fire != null)
+            {
+                fire.Lit -= OnFireLit;
+                fire.Extinguished -= OnFireExtinguished;
+            }
         }
+        trackedFires.Clear();
     }
 
-    private void SubscribeToCampfire(Campfire fire)
+    // returns true only the first time a fire is seen (avoids double sounds)
+    private bool SubscribeToCampfire(Campfire fire)
     {
+        if (fire == null || !trackedFires.Add(fire))
+        {
+            return false;
+        }
         fire.Lit += OnFireLit;
         fire.Extinguished += OnFireExtinguished;
-    }
-
-    private void UnsubscribeFromCampfire(Campfire fire)
-    {
-        fire.Lit -= OnFireLit;
-        fire.Extinguished -= OnFireExtinguished;
+        return true;
     }
 
     private void ConfigureAmbient()
     {
-        if (dayAmbientSource != null && dayAmbientClip != null)
+        if (dayAmbientSource != null)
         {
             dayAmbientSource.clip = dayAmbientClip;
             dayAmbientSource.loop = true;
-            dayAmbientSource.volume = ambientVolume;
-            dayAmbientSource.Play();
+            dayAmbientSource.volume = 0f;
         }
-        if (nightAmbientSource != null && nightAmbientClip != null)
+        if (nightAmbientSource != null)
         {
             nightAmbientSource.clip = nightAmbientClip;
             nightAmbientSource.loop = true;
-            nightAmbientSource.volume = 0f; // fade in at night
-            nightAmbientSource.Play();
+            nightAmbientSource.volume = 0f;
+        }
+
+        // start only the ambient that matches the current phase
+        bool night = cycle != null && cycle.IsNight;
+        AudioSource active = night ? nightAmbientSource : dayAmbientSource;
+        if (active != null && active.clip != null)
+        {
+            active.volume = ambientVolume;
+            active.Play();
         }
     }
 
@@ -247,6 +285,25 @@ public class AudioManager : MonoBehaviour
 
     private void OnStarved()
     {
+        // silence everything else so the game-over sound is clearly heard
+        if (ambientFadeRoutine != null)
+        {
+            StopCoroutine(ambientFadeRoutine);
+            ambientFadeRoutine = null;
+        }
+        if (musicSource != null) musicSource.Stop();
+        if (dayAmbientSource != null) dayAmbientSource.Stop();
+        if (nightAmbientSource != null) nightAmbientSource.Stop();
+        foreach (Campfire fire in trackedFires)
+        {
+            AudioSource loop = fire != null ? fire.GetComponent<AudioSource>() : null;
+            if (loop != null) loop.Stop();
+        }
+
+        if (sfxSource != null)
+        {
+            sfxSource.Stop(); // cut footsteps / breathing still playing
+        }
         PlayClip(starvedClip, false);
     }
 
@@ -279,8 +336,7 @@ public class AudioManager : MonoBehaviour
         // find the new fire(s) and start their crackling loop directly
         foreach (Campfire fire in FindObjectsByType<Campfire>())
         {
-            SubscribeToCampfire(fire);
-            if (fire.IsLit)
+            if (SubscribeToCampfire(fire) && fire.IsLit)
             {
                 StartFireLoop(fire);
             }
@@ -337,7 +393,7 @@ public class AudioManager : MonoBehaviour
 
     private void OnNightStarted()
     {
-        if (musicSource != null && nightMusic != null)
+        if (musicSource != null && nightMusic != null && musicSource.clip != nightMusic)
         {
             musicSource.clip = nightMusic;
             musicSource.Play();
@@ -348,7 +404,7 @@ public class AudioManager : MonoBehaviour
 
     private void OnDayStarted()
     {
-        if (musicSource != null && backgroundMusic != null)
+        if (musicSource != null && backgroundMusic != null && musicSource.clip != backgroundMusic)
         {
             musicSource.clip = backgroundMusic;
             musicSource.Play();
@@ -359,12 +415,13 @@ public class AudioManager : MonoBehaviour
 
     private void CrossfadeAmbient(AudioSource to, AudioSource from)
     {
-        if (to == null)
+        if (to == null || to.clip == null)
         {
             return;
         }
         if (!to.isPlaying)
         {
+            to.volume = 0f;
             to.Play();
         }
 
@@ -377,21 +434,28 @@ public class AudioManager : MonoBehaviour
 
     private IEnumerator FadeAmbient(AudioSource to, AudioSource from)
     {
-        float start = Time.time;
-        while (Time.time - start < ambientFadeSeconds)
+        float toStart = to.volume;
+        float fromStart = from != null ? from.volume : 0f;
+        float elapsed = 0f;
+        while (elapsed < ambientFadeSeconds)
         {
-            float t = Mathf.Clamp01((Time.time - start) / ambientFadeSeconds);
-            if (to != null)
-            {
-                to.volume = Mathf.Lerp(0f, ambientVolume, t);
-            }
+            elapsed += Time.unscaledDeltaTime;
+            float t = Mathf.Clamp01(elapsed / ambientFadeSeconds);
+            to.volume = Mathf.Lerp(toStart, ambientVolume, t);
             if (from != null)
             {
-                from.volume = Mathf.Lerp(ambientVolume, 0f, t);
+                from.volume = Mathf.Lerp(fromStart, 0f, t);
             }
             yield return null;
         }
 
+        to.volume = ambientVolume;
+        if (from != null)
+        {
+            // really stop it, otherwise a long clip keeps running in the background
+            from.volume = 0f;
+            from.Stop();
+        }
         ambientFadeRoutine = null;
     }
 
