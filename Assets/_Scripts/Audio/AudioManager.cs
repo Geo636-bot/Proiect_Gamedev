@@ -21,8 +21,9 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private Vector2 pitchRange = new Vector2(0.92f, 1.08f);
 
     [Header("Resource feedback")]
-    [SerializeField] private AudioClip depletedClip;    // tree falls / rock breaks
-    [SerializeField] private AudioClip regrewClip;      // bush grows berries back
+    [SerializeField] private AudioClip woodDepletedClip;  // tree falls
+    [SerializeField] private AudioClip stoneDepletedClip; // rock breaks
+    [SerializeField] private AudioClip regrewClip;        // bush grows berries back
 
     [Header("Campfire")]
     [SerializeField] private AudioClip craftedClip;     // campfire placed
@@ -34,6 +35,9 @@ public class AudioManager : MonoBehaviour
     [Header("Player state")]
     [SerializeField] private AudioClip eatClip;         // eat a berry
     [SerializeField] private AudioClip starvedClip;     // game over (died of hunger)
+    [SerializeField] private AudioClip[] stepClips;     // multiple for variation (walk/sprint)
+    [SerializeField] private AudioClip exhaustedClip;   // heavy breathing when sprinting out
+    [SerializeField] private AudioClip stomachGrowlClip;// low hunger
 
     [Header("Action failure")]
     [SerializeField] private AudioClip failClip;        // can't craft / refuel / spot blocked
@@ -90,6 +94,14 @@ public class AudioManager : MonoBehaviour
         {
             hunger.Ate += OnAte;
             hunger.Starved += OnStarved;
+            hunger.HungerDroppedBelowQuarter += OnHungerDroppedBelowQuarter;
+        }
+
+        PlayerMovement movement = FindAnyObjectByType<PlayerMovement>();
+        if (movement != null)
+        {
+            movement.TakingStep += OnTakingStep;
+            movement.Exhausted += OnExhausted;
         }
 
         CampfireCrafter crafter = FindAnyObjectByType<CampfireCrafter>();
@@ -128,6 +140,14 @@ public class AudioManager : MonoBehaviour
         {
             hunger.Ate -= OnAte;
             hunger.Starved -= OnStarved;
+            hunger.HungerDroppedBelowQuarter -= OnHungerDroppedBelowQuarter;
+        }
+
+        PlayerMovement movement = FindAnyObjectByType<PlayerMovement>();
+        if (movement != null)
+        {
+            movement.TakingStep -= OnTakingStep;
+            movement.Exhausted -= OnExhausted;
         }
 
         CampfireCrafter crafter = FindAnyObjectByType<CampfireCrafter>();
@@ -206,7 +226,13 @@ public class AudioManager : MonoBehaviour
 
     private void OnResourceDepleted(ResourceNode node)
     {
-        PlayClip(depletedClip, false);
+        if (node == null)
+        {
+            return;
+        }
+
+        AudioClip clip = node.Type == ResourceType.Stone ? stoneDepletedClip : woodDepletedClip;
+        PlayClip(clip, false);
     }
 
     private void OnResourceRegrew(ResourceNode node)
@@ -224,9 +250,41 @@ public class AudioManager : MonoBehaviour
         PlayClip(starvedClip, false);
     }
 
+    private void OnHungerDroppedBelowQuarter()
+    {
+        PlayClip(stomachGrowlClip, false);
+    }
+
+    private void OnTakingStep(bool sprinting)
+    {
+        if (stepClips == null || stepClips.Length == 0)
+        {
+            return;
+        }
+
+        AudioClip clip = stepClips[Random.Range(0, stepClips.Length)];
+        PlayClip(clip);
+    }
+
+    private void OnExhausted()
+    {
+        PlayClip(exhaustedClip, false);
+    }
+
     private void OnCampfireCrafted()
     {
         PlayClip(craftedClip, false);
+
+        // a freshly crafted fire is already lit, so "Lit" never fires on it —
+        // find the new fire(s) and start their crackling loop directly
+        foreach (Campfire fire in FindObjectsByType<Campfire>())
+        {
+            SubscribeToCampfire(fire);
+            if (fire.IsLit)
+            {
+                StartFireLoop(fire);
+            }
+        }
     }
 
     private void OnCampfireRefueled()
@@ -241,7 +299,12 @@ public class AudioManager : MonoBehaviour
 
     private void OnFireLit(Campfire fire)
     {
-        if (fireLoopClip == null)
+        StartFireLoop(fire);
+    }
+
+    private void StartFireLoop(Campfire fire)
+    {
+        if (fireLoopClip == null || fire == null)
         {
             return;
         }

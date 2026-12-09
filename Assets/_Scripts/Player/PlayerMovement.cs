@@ -25,6 +25,8 @@ public class PlayerMovement : MonoBehaviour
 
     // (current, max)
     public event Action<float, float> StaminaChanged;
+    public event Action<bool> TakingStep;   // fired each footstep, bool = sprinting
+    public event Action Exhausted;          // fired once when stamina hits 0
 
     private Rigidbody rb;
     private Transform cameraTransform;
@@ -32,6 +34,8 @@ public class PlayerMovement : MonoBehaviour
     private Vector3 moveDirection;
     private bool isSprinting;
     private float regenStartTime;
+    private float nextStepTime;
+    private bool wasExhausted;
 
     void Awake()
     {
@@ -78,6 +82,24 @@ public class PlayerMovement : MonoBehaviour
         bool wantsSprint = controls.Player.Sprint.IsPressed() && moveDirection.sqrMagnitude > 0.01f;
         isSprinting = wantsSprint && !IsExhausted && Stamina > 0f;
         UpdateStamina();
+        HandleFootsteps();
+    }
+
+    private void HandleFootsteps()
+    {
+        bool moving = moveDirection.sqrMagnitude > 0.001f && Time.timeScale > 0f;
+        if (!moving)
+        {
+            nextStepTime = 0f;
+            return;
+        }
+
+        float interval = isSprinting ? 0.3f : 0.45f;
+        if (Time.time >= nextStepTime)
+        {
+            nextStepTime = Time.time + interval;
+            TakingStep?.Invoke(isSprinting);
+        }
     }
 
     private void UpdateStamina()
@@ -92,6 +114,11 @@ public class PlayerMovement : MonoBehaviour
             {
                 IsExhausted = true;
                 isSprinting = false;
+                if (!wasExhausted)
+                {
+                    Exhausted?.Invoke();
+                    wasExhausted = true;
+                }
             }
         }
         else if (Time.time >= regenStartTime)
@@ -102,6 +129,7 @@ public class PlayerMovement : MonoBehaviour
         if (IsExhausted && Stamina >= maxStamina * exhaustedRecover)
         {
             IsExhausted = false;
+            wasExhausted = false;
         }
 
         if (Stamina != before)

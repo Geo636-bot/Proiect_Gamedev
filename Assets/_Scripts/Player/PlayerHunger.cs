@@ -16,9 +16,6 @@ public class PlayerHunger : MonoBehaviour
     [SerializeField, Min(1f)] private float berryRestoreAmount = 25f;
     [SerializeField, Min(0f)] private float eatCooldown = 0.35f;
 
-    [Header("Optional audio")]
-    [SerializeField] private AudioClip eatClip;
-
     public float CurrentHunger { get; private set; }
     public float MaxHunger => maxHunger;
     public float NormalizedHunger => maxHunger > 0f ? CurrentHunger / maxHunger : 0f;
@@ -27,11 +24,13 @@ public class PlayerHunger : MonoBehaviour
     public event Action<float, float> Changed;
     public event Action<float> Ate;
     public event Action Starved;
+    public event Action HungerDroppedBelowQuarter;   // fired once when hunger falls below 25%
 
     private PlayerInventory inventory;
     private Vector3 lastPosition;
     private float nextEatTime;
     private float lastNotifiedHunger;
+    private bool lowHungerNotified;
 
     void Awake()
     {
@@ -80,7 +79,6 @@ public class PlayerHunger : MonoBehaviour
         nextEatTime = Time.time + eatCooldown;
 
         float restored = Restore(berryRestoreAmount);
-        PlayEatSound();
         Ate?.Invoke(restored);
         return true;
     }
@@ -99,6 +97,11 @@ public class PlayerHunger : MonoBehaviour
         if (gained > 0f)
         {
             NotifyChanged();
+            // allow the growl to fire again next time hunger drops below the threshold
+            if (CurrentHunger >= maxHunger * 0.25f)
+            {
+                lowHungerNotified = false;
+            }
         }
         return gained;
     }
@@ -121,6 +124,13 @@ public class PlayerHunger : MonoBehaviour
         }
 
         CurrentHunger = Mathf.Max(0f, CurrentHunger - rate * Time.deltaTime);
+
+        // stomach growl once when hunger drops below 25%
+        if (!lowHungerNotified && !IsStarved && CurrentHunger < maxHunger * 0.25f)
+        {
+            lowHungerNotified = true;
+            HungerDroppedBelowQuarter?.Invoke();
+        }
 
         if (CurrentHunger <= 0f)
         {
@@ -168,13 +178,5 @@ public class PlayerHunger : MonoBehaviour
     {
         lastNotifiedHunger = CurrentHunger;
         Changed?.Invoke(CurrentHunger, maxHunger);
-    }
-
-    private void PlayEatSound()
-    {
-        if (eatClip != null)
-        {
-            AudioSource.PlayClipAtPoint(eatClip, transform.position, 0.7f);
-        }
     }
 }
