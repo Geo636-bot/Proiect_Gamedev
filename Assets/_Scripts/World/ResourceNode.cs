@@ -31,9 +31,9 @@ public class ResourceNode : MonoBehaviour
     public bool IsEmpty => amount <= 0;
 
     // fired when the last unit is taken and the node disappears (tree falls, rock breaks)
-    public event Action<ResourceNode> Depleted;
+    public static event Action<ResourceNode> Depleted;
     // fired when an empty bush regrows its fruit
-    public event Action<ResourceNode> Regrew;
+    public static event Action<ResourceNode> Regrew;
 
     void Awake()
     {

@@ -92,7 +92,7 @@ public class Campfire : MonoBehaviour
     {
         CurrentFuel = maxFuelSeconds;
         wasLit = CurrentFuel > 0f;
-        flickerSeed = Random.Range(0f, 100f);
+        flickerSeed = UnityEngine.Random.Range(0f, 100f);
 
         if (transform.childCount == 0)
         {
