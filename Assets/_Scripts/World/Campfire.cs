@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -20,11 +21,16 @@ public class Campfire : MonoBehaviour
     public bool IsLit => CurrentFuel > 0f;
     public float WarmthRadius => warmthRadius;
 
+    // fired when the fire ignites (fuel from 0 to >0) or burns out (fuel reaches 0)
+    public event Action<Campfire> Lit;
+    public event Action<Campfire> Extinguished;
+
     private Light fireLight;
     private Transform flameOuter;
     private Transform flameInner;
     private readonly List<Material> runtimeMaterials = new List<Material>();
     private float flickerSeed;
+    private bool wasLit;
 
     public static Campfire CreateDefault(Vector3 position)
     {
@@ -85,6 +91,7 @@ public class Campfire : MonoBehaviour
     void Awake()
     {
         CurrentFuel = maxFuelSeconds;
+        wasLit = CurrentFuel > 0f;
         flickerSeed = Random.Range(0f, 100f);
 
         if (transform.childCount == 0)
@@ -133,6 +140,20 @@ public class Campfire : MonoBehaviour
         if (CurrentFuel > 0f)
         {
             CurrentFuel = Mathf.Max(0f, CurrentFuel - Time.deltaTime);
+        }
+
+        bool litNow = CurrentFuel > 0f;
+        if (litNow != wasLit)
+        {
+            if (litNow)
+            {
+                Lit?.Invoke(this);
+            }
+            else
+            {
+                Extinguished?.Invoke(this);
+            }
+            wasLit = litNow;
         }
 
         UpdateFireVisuals();
