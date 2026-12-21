@@ -1,21 +1,203 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
-// how many resources the player has
+// what is in one inventory slot
+public readonly struct ItemStack
+{
+    public readonly ItemData Item;
+    public readonly int Count;
+
+    public ItemStack(ItemData item, int count)
+    {
+        Item = item;
+        Count = count;
+    }
+
+    public bool IsEmpty => Item == null || Count <= 0;
+}
+
+// inventory with slots, the first ones are the quick bar
+// GetCount / Add / Changed work with totals per resource, so the other scripts dont have to know about slots
 public class PlayerInventory : MonoBehaviour
 {
-    public event Action<ResourceType, int> Changed;
+    public const int SlotCount = 12;
+    public const int QuickBarSize = 6;
+    private const string ItemsPath = "Items"; // inside a Resources folder
 
-    private readonly int[] counts = new int[Enum.GetValues(typeof(ResourceType)).Length];
+    // (type, total)
+    public event Action<ResourceType, int> Changed;
+    // any slot was changed (also when an item is only moved)
+    public event Action SlotsChanged;
+
+    // removing starts with this slot (-1 = none), so eating takes the berry from the slot you clicked
+    public int PreferredSlot { get; set; } = -1;
+
+    private readonly ItemStack[] slots = new ItemStack[SlotCount];
+    private readonly Dictionary<ResourceType, ItemData> items = new Dictionary<ResourceType, ItemData>();
+
+    void Awake()
+    {
+        foreach (ItemData item in Resources.LoadAll<ItemData>(ItemsPath))
+        {
+            items[item.Type] = item;
+        }
+    }
+
+    public ItemStack GetSlot(int index)
+    {
+        return slots[index];
+    }
 
     public int GetCount(ResourceType type)
     {
-        return counts[(int)type];
+        int total = 0;
+        foreach (ItemStack slot in slots)
+        {
+            if (!slot.IsEmpty && slot.Item.Type == type)
+            {
+                total += slot.Count;
+            }
+        }
+        return total;
     }
 
-    public void Add(ResourceType type, int amount)
+    // is there room for at least one more?
+    public bool CanAdd(ResourceType type)
     {
-        counts[(int)type] += amount;
-        Changed?.Invoke(type, counts[(int)type]);
+        foreach (ItemStack slot in slots)
+        {
+            if (slot.IsEmpty || (slot.Item.Type == type && slot.Count < slot.Item.MaxStack))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // a negative amount removes; returns how many did not fit
+    public int Add(ResourceType type, int amount)
+    {
+        if (amount < 0)
+        {
+            Remove(type, -amount);
+            return 0;
+        }
+
+        if (!items.TryGetValue(type, out ItemData item))
+        {
+            Debug.LogError($"No ItemData for {type} in Resources/{ItemsPath}", this);
+            return amount;
+        }
+
+        // first the stacks that are already started, then the empty slots
+        int left = amount;
+        for (int i = 0; i < SlotCount && left > 0; i++)
+        {
+            if (slots[i].Item == item)
+            {
+                left = FillSlot(i, item, left);
+            }
+        }
+        for (int i = 0; i < SlotCount && left > 0; i++)
+        {
+            if (slots[i].IsEmpty)
+            {
+                left = FillSlot(i, item, left);
+            }
+        }
+
+        if (left != amount)
+        {
+            NotifyChanged(type);
+        }
+        return left;
+    }
+
+    // same item = put together, anything else = swap
+    public void Move(int from, int to)
+    {
+        if (from == to || slots[from].IsEmpty)
+        {
+            return;
+        }
+
+        ItemStack source = slots[from];
+        ItemStack target = slots[to];
+        if (target.Item == source.Item && target.Count < target.Item.MaxStack)
+        {
+            int left = FillSlot(to, source.Item, source.Count);
+            SetSlot(from, source.Item, left);
+        }
+        else
+        {
+            slots[to] = source;
+            slots[from] = target;
+        }
+        SlotsChanged?.Invoke();
+    }
+
+    // empties the slot and returns what was in it
+    public ItemStack TakeSlot(int index)
+    {
+        ItemStack stack = slots[index];
+        if (!stack.IsEmpty)
+        {
+            slots[index] = default;
+            NotifyChanged(stack.Item.Type);
+        }
+        return stack;
+    }
+
+    private void Remove(ResourceType type, int amount)
+    {
+        int left = amount;
+        if (PreferredSlot >= 0)
+        {
+            left = TakeFromSlot(PreferredSlot, type, left);
+        }
+        // from the last slot to the first, so the quick bar is emptied last
+        for (int i = SlotCount - 1; i >= 0 && left > 0; i--)
+        {
+            left = TakeFromSlot(i, type, left);
+        }
+
+        if (left != amount)
+        {
+            NotifyChanged(type);
+        }
+    }
+
+    // returns how many did not fit
+    private int FillSlot(int index, ItemData item, int amount)
+    {
+        int count = slots[index].Count;
+        int moved = Mathf.Min(amount, item.MaxStack - count);
+        SetSlot(index, item, count + moved);
+        return amount - moved;
+    }
+
+    // returns how many are still left to remove
+    private int TakeFromSlot(int index, ResourceType type, int amount)
+    {
+        ItemStack slot = slots[index];
+        if (slot.IsEmpty || slot.Item.Type != type)
+        {
+            return amount;
+        }
+        int taken = Mathf.Min(amount, slot.Count);
+        SetSlot(index, slot.Item, slot.Count - taken);
+        return amount - taken;
+    }
+
+    private void SetSlot(int index, ItemData item, int count)
+    {
+        slots[index] = count > 0 ? new ItemStack(item, count) : default;
+    }
+
+    private void NotifyChanged(ResourceType type)
+    {
+        SlotsChanged?.Invoke();
+        Changed?.Invoke(type, GetCount(type));
     }
 }

@@ -28,6 +28,7 @@ public class PauseMenuController : MonoBehaviour
     private DayNightCycle dayNightCycle;
     private TMP_Text volumeLabelText;
     private SettingsPanel settingsPanel; // created the first time Settings is pressed
+    private InventoryUI inventoryUI;
     private float elapsedSurvivalTime;
     private bool subscribed;
 
@@ -94,8 +95,12 @@ public class PauseMenuController : MonoBehaviour
 
         if (pausePressed)
         {
-            // Esc first closes the settings, then the pause menu
-            if (settingsPanel != null && settingsPanel.IsOpen)
+            // Esc first closes the inventory or the settings, then the pause menu
+            if (inventoryUI != null && inventoryUI.IsOpen)
+            {
+                inventoryUI.Close();
+            }
+            else if (settingsPanel != null && settingsPanel.IsOpen)
             {
                 settingsPanel.Close();
             }
@@ -268,6 +273,10 @@ public class PauseMenuController : MonoBehaviour
         if (dayNightCycle == null)
         {
             dayNightCycle = FindAnyObjectByType<DayNightCycle>();
+        }
+        if (inventoryUI == null)
+        {
+            inventoryUI = FindAnyObjectByType<InventoryUI>();
         }
     }
 

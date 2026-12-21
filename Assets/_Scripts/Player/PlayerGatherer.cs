@@ -76,6 +76,12 @@ public class PlayerGatherer : MonoBehaviour
             return false;
         }
 
+        // full inventory: the resource stays on the map
+        if (!inventory.CanAdd(CurrentTarget.Type))
+        {
+            return false;
+        }
+
         if (!CurrentTarget.TryGather(out ResourceType type))
         {
             return false;

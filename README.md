@@ -44,6 +44,9 @@ No credentials or external services are needed.
 | E (A / Cross on gamepad) | gather the nearby resource |
 | F (X / Square on gamepad) | eat a berry (+25 hunger) |
 | C (Y / Triangle on gamepad) | craft a campfire (3 Wood, 2 Stone) or refuel nearby (1 Wood) |
+| Tab (Select / View on gamepad) | open / close the inventory (the game keeps running) |
+| 1–6 | use the item from the quick bar (eats berries) |
+| Mouse, on the inventory slots | drag = move, drag outside = drop on the ground, right click = eat |
 | Mouse wheel | zoom (3 levels) |
 | Esc (Start on gamepad) | pause / resume |
 
@@ -57,13 +60,16 @@ Unity 6 project (URP) with the Input System and uGUI + TextMeshPro packages.
 Assets/
   _Scenes/Game.unity          main scene
   _Scripts/
-    World/      ResourceType, ResourceNode, WorldGenerator, DayNightCycle, Campfire
-    Player/     PlayerMovement, PlayerInventory, PlayerGatherer, PlayerHunger, CampfireCrafter
+    World/      ResourceType, ResourceNode, ItemPickup, WorldGenerator, DayNightCycle, Campfire
+    Player/     PlayerMovement, PlayerInventory, ItemData, PlayerItemActions, PlayerGatherer, PlayerHunger, CampfireCrafter
     Camera/     CameraFollow
-    UI/         HUDController, HungerBarUI, DayClockUI, PauseMenuController
+    UI/         HUDController, InventoryUI, InventorySlotUI, HungerBarUI, DayClockUI, PauseMenuController
     Audio/      AudioManager
-    Systems/    SurvivalSystemsBootstrap
+    Systems/    SurvivalSystemsBootstrap, InventoryBootstrap
   _Prefabs/World/             Tree (+ variant Tree_Pine), Rock (+ variant Rock_Big), BerryBush
+  _Prefabs/Resources/         prefabs loaded from code (InventoryUI, ItemPickup)
+  _Data/Resources/Items/      one ItemData asset per resource (name, icon, stack size)
+  _Sprites/Items/             item icons
   _Input/                     PlayerControls.inputactions + the C# class generated from it
   _Materials/  _Audio/        materials, music and sound effects
   Settings/                   URP settings
@@ -78,16 +84,21 @@ Rapoarte_Sprint/              sprint reports
 | `Campfire` | Lit campfire placed in the world; burns fuel over time, illuminates the night, and halves hunger drain for nearby players. |
 | `PlayerMovement` | Reads the input (Input System) in `Update` and moves the `Rigidbody` in `FixedUpdate`, relative to the camera. |
 | `PlayerGatherer` | 10 times per second it looks for the closest resource (`OverlapSphere` + the `Resource` tag + `TryGetComponent`) and gathers it when E is pressed. |
-| `PlayerInventory` | Counts the resources and reports changes through a C# event. |
+| `PlayerInventory` | Inventory with 12 slots (the first 6 are the quick bar), 20 items in a slot. Reports changes through C# events. When it is full, the resource stays on the map. |
+| `ItemData` | ScriptableObject with the data of an item: name, description, icon, stack size. |
+| `PlayerItemActions` | Uses the items (keys 1–6 or right click) and drops them on the ground. |
+| `ItemPickup` | Items dropped on the ground; a trigger picks them up when the player walks over them. |
 | `PlayerHunger` | Drains hunger over time (1.5× while sprinting, 0.5× near a lit campfire), lets the player eat berries with F, and triggers `Starved` at 0%. |
 | `CampfireCrafter` | Crafts and places a `Campfire` in front of the player (3 Wood + 2 Stone) or refuels a nearby one (1 Wood) with C. |
 | `CameraFollow` | Top-down camera that follows the player smoothly (exponential smoothing, as in lecture 4), with 3 zoom levels. |
 | `HUDController` | Shows the resources and the possible action near a resource (`[E] Chop` / `Break` / `Gather`). It updates only on events, not every frame. |
+| `InventoryUI` / `InventorySlotUI` | The quick bar and the inventory panel (Tab): drag & drop, tooltip, right click to eat. |
 | `HungerBarUI` | Displays the player's hunger percentage, color-coded bar, low-hunger pulse, and `[F] Eat Berry` hint. |
 | `DayClockUI` | Top-center HUD badge showing the current day, phase, and time of day. |
 | `PauseMenuController` | Handles Esc pause/resume, master volume slider, restart, quit, and the starvation Game Over screen. |
 | `AudioManager` | Looping background music and sound effects when gathering (`PlayOneShot`, with a slightly different pitch each time). |
 | `SurvivalSystemsBootstrap` | Automatically wires Sprint 3 survival components into gameplay scenes on load without modifying `Game.unity`. |
+| `InventoryBootstrap` | Same idea, for the inventory UI. |
 
 The scene hierarchy is grouped under separator objects: `--- CAMERA ---`, `--- ENVIRONMENT ---`, `--- PLAYER ---`, `--- UI ---`, `--- AUDIO ---`.
 
