@@ -17,6 +17,15 @@ public class HUDController : MonoBehaviour
     [SerializeField] private GameObject interactHint;
     [SerializeField] private TMP_Text interactHintText;
 
+    private RectTransform hintRect;
+    private Vector2 hintPosition;
+
+    void Awake()
+    {
+        hintRect = interactHint.GetComponent<RectTransform>();
+        hintPosition = hintRect.anchoredPosition;
+    }
+
     void OnEnable()
     {
         if (inventory != null)
@@ -53,6 +62,14 @@ public class HUDController : MonoBehaviour
     private void OnInventoryChanged(ResourceType type, int count)
     {
         UpdateCount(type, count);
+        // the hint also depends on the free space
+        OnTargetChanged(gatherer != null ? gatherer.CurrentTarget : null);
+    }
+
+    // moves the hint up while the inventory panel is open
+    public void SetHintOffset(float offset)
+    {
+        hintRect.anchoredPosition = hintPosition + Vector2.up * offset;
     }
 
     private void UpdateCount(ResourceType type, int count)
@@ -77,7 +94,9 @@ public class HUDController : MonoBehaviour
         interactHint.SetActive(hasTarget);
         if (hasTarget)
         {
-            interactHintText.text = $"[E] {ActionFor(target.Type)}";
+            interactHintText.text = inventory != null && !inventory.CanAdd(target.Type)
+                ? "Inventory full"
+                : $"[E] {ActionFor(target.Type)}";
         }
     }
 
