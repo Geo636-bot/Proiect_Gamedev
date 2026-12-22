@@ -169,7 +169,7 @@ public class HungerBarUI : MonoBehaviour
         int berries = inventory != null ? inventory.GetCount(ResourceType.Berries) : 0;
         if (normalized < 0.95f && berries > 0)
         {
-            hintText.text = "[F] Eat Berry";
+            hintText.text = "[R] Eat Berry";
             hintText.color = new Color(0.85f, 0.96f, 0.85f, 1f);
         }
         else if (normalized <= lowThreshold && berries == 0)

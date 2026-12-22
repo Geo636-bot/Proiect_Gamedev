@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-// gathers the closest resource with E
+// gathers the closest resource with F
 [RequireComponent(typeof(PlayerInventory))]
 public class PlayerGatherer : MonoBehaviour
 {
@@ -10,7 +10,7 @@ public class PlayerGatherer : MonoBehaviour
     [Header("Gathering")]
     [SerializeField] private float gatherRadius = 2f;
     [SerializeField] private float gatherCooldown = 0.25f;
-    [SerializeField] private float holdGatherInterval = 0.5f; // when you just hold E
+    [SerializeField] private float holdGatherInterval = 0.5f; // when you just hold F
     [SerializeField] private float scanInterval = 0.1f;
     [SerializeField] private LayerMask resourceLayers = ~0;
 
@@ -58,7 +58,7 @@ public class PlayerGatherer : MonoBehaviour
             RefreshTarget();
         }
 
-        // press E = gather once, hold E = keep gathering (a bit slower)
+        // press F = gather once, hold F = keep gathering (a bit slower)
         bool pressed = controls.Player.Interact.WasPressedThisFrame();
         bool holding = controls.Player.Interact.IsPressed() && Time.time >= nextHoldGatherTime;
         if (pressed || holding)
