@@ -96,7 +96,7 @@ public class HUDController : MonoBehaviour
         {
             interactHintText.text = inventory != null && !inventory.CanAdd(target.Type)
                 ? "Inventory full"
-                : $"[E] {ActionFor(target.Type)}";
+                : $"[F] {ActionFor(target.Type)}";
         }
     }
 

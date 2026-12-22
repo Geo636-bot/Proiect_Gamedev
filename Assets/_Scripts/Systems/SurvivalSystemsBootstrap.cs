@@ -81,7 +81,7 @@ public static class SurvivalSystemsBootstrap
             return;
         }
 
-        helpText.text += "\nF - Eat Berry\nC - Campfire\nEsc - Pause";
+        helpText.text += "\nR - Eat Berry\nC - Campfire\nEsc - Pause";
 
         RectTransform rect = controlsTransform.GetComponent<RectTransform>();
         if (rect != null && rect.sizeDelta.y < 245f)

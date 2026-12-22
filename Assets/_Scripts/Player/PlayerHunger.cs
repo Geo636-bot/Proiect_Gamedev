@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// hunger meter that drains over time and can be refilled by eating berries (F)
+// hunger meter that drains over time and can be refilled by eating berries (R)
 [RequireComponent(typeof(PlayerInventory))]
 public class PlayerHunger : MonoBehaviour
 {
@@ -140,7 +140,7 @@ public class PlayerHunger : MonoBehaviour
     private void HandleEatInput()
     {
         bool eatPressed =
-            (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame) ||
+            (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame) ||
             (Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame);
 
         if (eatPressed)

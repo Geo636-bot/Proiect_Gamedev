@@ -392,7 +392,7 @@ public class PauseMenuController : MonoBehaviour
         }
         CreateButton("QuitButton", card, font, "Quit", new Vector2(0f, y), new Color(0.55f, 0.22f, 0.22f, 1f), QuitGame);
 
-        CreateLabel("ControlsFooter", card, font, "WASD Move | E Gather | F Eat | C Campfire", 16f, FontStyles.Normal,
+        CreateLabel("ControlsFooter", card, font, "WASD Move | F Gather | R Eat | C Campfire", 16f, FontStyles.Normal,
             new Vector2(0f, y - 82f), new Vector2(400f, 30f), new Color(0.8f, 0.8f, 0.8f, 0.9f));
 
         return backdrop;

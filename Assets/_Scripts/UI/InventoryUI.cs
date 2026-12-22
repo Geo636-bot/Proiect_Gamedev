@@ -106,7 +106,7 @@ public class InventoryUI : MonoBehaviour
         CancelDrag();
         HideTooltip();
         panel.gameObject.SetActive(open);
-        // the panel covers the place of the "[E] Chop" hint, so the hint goes above it
+        // the panel covers the place of the "[F] Chop" hint, so the hint goes above it
         hud.SetHintOffset(open ? panel.rect.height + 6f : 0f);
     }
 
@@ -117,7 +117,7 @@ public class InventoryUI : MonoBehaviour
             slots[i].Show(inventory.GetSlot(i));
         }
 
-        // the dragged item can disappear in the meantime (eaten with F, used for a campfire)
+        // the dragged item can disappear in the meantime (eaten with R, used for a campfire)
         if (draggedSlot != null && inventory.GetSlot(draggedSlot.Index).IsEmpty)
         {
             CancelDrag();
