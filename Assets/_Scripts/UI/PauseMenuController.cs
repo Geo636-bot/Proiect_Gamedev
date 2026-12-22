@@ -7,6 +7,9 @@ using UnityEngine.UI;
 // handles Esc pause menu and starvation game-over overlay
 public class PauseMenuController : MonoBehaviour
 {
+    private const string MainMenuScene = "MainMenu";
+    private const float ButtonStep = 70f; // vertical distance between two buttons
+
     [Header("References")]
     [SerializeField] private PlayerHunger hunger;
 
@@ -24,6 +27,7 @@ public class PauseMenuController : MonoBehaviour
     private CampfireCrafter campfireCrafter;
     private DayNightCycle dayNightCycle;
     private TMP_Text volumeLabelText;
+    private SettingsPanel settingsPanel; // created the first time Settings is pressed
     private float elapsedSurvivalTime;
     private bool subscribed;
 
@@ -90,7 +94,15 @@ public class PauseMenuController : MonoBehaviour
 
         if (pausePressed)
         {
-            TogglePause();
+            // Esc first closes the settings, then the pause menu
+            if (settingsPanel != null && settingsPanel.IsOpen)
+            {
+                settingsPanel.Close();
+            }
+            else
+            {
+                TogglePause();
+            }
         }
     }
 
@@ -148,6 +160,51 @@ public class PauseMenuController : MonoBehaviour
         IsGameOver = false;
         Time.timeScale = 1f;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    public void OpenSettings()
+    {
+        if (!IsPaused || pauseOverlay == null)
+        {
+            return;
+        }
+
+        if (settingsPanel == null)
+        {
+            settingsPanel = SettingsPanel.CreateFromResources(pauseOverlay.transform.parent);
+            if (settingsPanel == null)
+            {
+                return;
+            }
+            settingsPanel.Closed += OnSettingsClosed;
+        }
+
+        pauseOverlay.SetActive(false);
+        settingsPanel.Open();
+    }
+
+    // back to the pause card when Back (or Esc) closes the settings
+    private void OnSettingsClosed()
+    {
+        if (IsPaused && pauseOverlay != null)
+        {
+            pauseOverlay.SetActive(true);
+            pauseOverlay.transform.SetAsLastSibling();
+        }
+    }
+
+    public void GoToMainMenu()
+    {
+        IsPaused = false;
+        IsGameOver = false;
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(MainMenuScene);
+    }
+
+    // the button only shows up if the MainMenu scene is in the Build Profiles scene list
+    private static bool HasMainMenu()
+    {
+        return Application.CanStreamedLevelBeLoaded(MainMenuScene);
     }
 
     public void QuitGame()
@@ -299,18 +356,35 @@ public class PauseMenuController : MonoBehaviour
     private GameObject BuildPauseOverlay(Transform canvasTransform, TMP_FontAsset font)
     {
         GameObject backdrop = CreateBackdrop("PauseOverlay", canvasTransform);
-        RectTransform card = CreateCard("PauseCard", backdrop.transform, new Vector2(440f, 460f));
+        // Settings and Main Menu only show up if their prefab / scene exist in this branch
+        bool hasSettings = SettingsPanel.ExistsInResources();
+        bool hasMainMenu = HasMainMenu();
+        float extra = ((hasSettings ? 1 : 0) + (hasMainMenu ? 1 : 0)) * ButtonStep;
+        RectTransform card = CreateCard("PauseCard", backdrop.transform, new Vector2(440f, 460f + extra));
 
         CreateLabel("Title", card, font, "Paused", 42f, FontStyles.Bold, new Vector2(0f, -30f), new Vector2(360f, 54f), Color.white);
 
         CreateVolumeControl(card, font, new Vector2(0f, -104f));
 
-        CreateButton("ResumeButton", card, font, "Resume", new Vector2(0f, -184f), new Color(0.24f, 0.56f, 0.32f, 1f), ResumeGame);
-        CreateButton("RestartButton", card, font, "Restart", new Vector2(0f, -254f), new Color(0.25f, 0.30f, 0.38f, 1f), RestartGame);
-        CreateButton("QuitButton", card, font, "Quit", new Vector2(0f, -324f), new Color(0.55f, 0.22f, 0.22f, 1f), QuitGame);
+        float y = -184f;
+        CreateButton("ResumeButton", card, font, "Resume", new Vector2(0f, y), new Color(0.24f, 0.56f, 0.32f, 1f), ResumeGame);
+        y -= ButtonStep;
+        if (hasSettings)
+        {
+            CreateButton("SettingsButton", card, font, "Settings", new Vector2(0f, y), new Color(0.25f, 0.30f, 0.38f, 1f), OpenSettings);
+            y -= ButtonStep;
+        }
+        CreateButton("RestartButton", card, font, "Restart", new Vector2(0f, y), new Color(0.25f, 0.30f, 0.38f, 1f), RestartGame);
+        y -= ButtonStep;
+        if (hasMainMenu)
+        {
+            CreateButton("MainMenuButton", card, font, "Main Menu", new Vector2(0f, y), new Color(0.30f, 0.36f, 0.46f, 1f), GoToMainMenu);
+            y -= ButtonStep;
+        }
+        CreateButton("QuitButton", card, font, "Quit", new Vector2(0f, y), new Color(0.55f, 0.22f, 0.22f, 1f), QuitGame);
 
         CreateLabel("ControlsFooter", card, font, "WASD Move | E Gather | F Eat | C Campfire", 16f, FontStyles.Normal,
-            new Vector2(0f, -406f), new Vector2(400f, 30f), new Color(0.8f, 0.8f, 0.8f, 0.9f));
+            new Vector2(0f, y - 82f), new Vector2(400f, 30f), new Color(0.8f, 0.8f, 0.8f, 0.9f));
 
         return backdrop;
     }
@@ -397,7 +471,9 @@ public class PauseMenuController : MonoBehaviour
     private GameObject BuildGameOverOverlay(Transform canvasTransform, TMP_FontAsset font)
     {
         GameObject backdrop = CreateBackdrop("GameOverOverlay", canvasTransform);
-        RectTransform card = CreateCard("GameOverCard", backdrop.transform, new Vector2(420f, 340f));
+        bool hasMainMenu = HasMainMenu();
+        float extra = hasMainMenu ? ButtonStep : 0f;
+        RectTransform card = CreateCard("GameOverCard", backdrop.transform, new Vector2(420f, 340f + extra));
 
         CreateLabel("Title", card, font, "Game Over", 42f, FontStyles.Bold, new Vector2(0f, -34f), new Vector2(360f, 54f),
             new Color(0.95f, 0.34f, 0.30f, 1f));
@@ -406,7 +482,11 @@ public class PauseMenuController : MonoBehaviour
             new Vector2(0f, -104f), new Vector2(360f, 64f), new Color(0.92f, 0.92f, 0.92f, 1f));
 
         CreateButton("RestartButton", card, font, "Try Again", new Vector2(0f, -192f), new Color(0.24f, 0.56f, 0.32f, 1f), RestartGame);
-        CreateButton("QuitButton", card, font, "Quit", new Vector2(0f, -264f), new Color(0.55f, 0.22f, 0.22f, 1f), QuitGame);
+        if (hasMainMenu)
+        {
+            CreateButton("MainMenuButton", card, font, "Main Menu", new Vector2(0f, -264f), new Color(0.30f, 0.36f, 0.46f, 1f), GoToMainMenu);
+        }
+        CreateButton("QuitButton", card, font, "Quit", new Vector2(0f, -264f - extra), new Color(0.55f, 0.22f, 0.22f, 1f), QuitGame);
 
         return backdrop;
     }
