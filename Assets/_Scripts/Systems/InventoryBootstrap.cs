@@ -38,7 +38,7 @@ public static class InventoryBootstrap
         Transform help = hud.transform.Find("ControlsHelp");
         if (help != null && help.TryGetComponent(out TMP_Text helpText))
         {
-            helpText.text += "\nTab - Inventory\n1-6 - Use Item";
+            helpText.text += "\nTab - Inventory";
         }
     }
 }

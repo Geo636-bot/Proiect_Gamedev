@@ -1,22 +1,24 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// handles Esc pause menu and starvation game-over overlay
+// handles Esc pause menu and the screen at the end of a run
 public class PauseMenuController : MonoBehaviour
 {
     private const string MainMenuScene = "MainMenu";
     private const float ButtonStep = 70f; // vertical distance between two buttons
 
     [Header("References")]
-    [SerializeField] private PlayerHunger hunger;
+    [SerializeField] private SurvivalGoal goal;
 
     [Header("UI panels (optional - auto-built if empty)")]
     [SerializeField] private GameObject pauseOverlay;
     [SerializeField] private GameObject gameOverOverlay;
-    [SerializeField] private TMP_Text survivedTimeText;
+    [SerializeField] private TMP_Text gameOverTitle;
+    [SerializeField] private TMP_Text resultText;
 
     public bool IsPaused { get; private set; }
     public bool IsGameOver { get; private set; }
@@ -25,17 +27,16 @@ public class PauseMenuController : MonoBehaviour
     private PlayerGatherer playerGatherer;
     private CameraFollow cameraFollow;
     private CampfireCrafter campfireCrafter;
-    private DayNightCycle dayNightCycle;
-    private TMP_Text volumeLabelText;
+    private PlayerAttack playerAttack;
+    private SpearCrafter spearCrafter;
     private SettingsPanel settingsPanel; // created the first time Settings is pressed
     private InventoryUI inventoryUI;
-    private float elapsedSurvivalTime;
     private bool subscribed;
 
-    public void Initialize(PlayerHunger targetHunger)
+    public void Initialize(SurvivalGoal targetGoal)
     {
         Unsubscribe();
-        hunger = targetHunger;
+        goal = targetGoal;
         CacheGameplayScripts();
         EnsureUI();
         Subscribe();
@@ -43,9 +44,9 @@ public class PauseMenuController : MonoBehaviour
 
     void Start()
     {
-        if (hunger == null)
+        if (goal == null)
         {
-            hunger = FindAnyObjectByType<PlayerHunger>();
+            goal = FindAnyObjectByType<SurvivalGoal>();
         }
 
         CacheGameplayScripts();
@@ -58,7 +59,7 @@ public class PauseMenuController : MonoBehaviour
 
     void OnEnable()
     {
-        if (hunger != null)
+        if (goal != null)
         {
             Subscribe();
         }
@@ -79,11 +80,6 @@ public class PauseMenuController : MonoBehaviour
 
     void Update()
     {
-        if (!IsPaused && !IsGameOver)
-        {
-            elapsedSurvivalTime += Time.deltaTime;
-        }
-
         if (IsGameOver)
         {
             return;
@@ -143,6 +139,7 @@ public class PauseMenuController : MonoBehaviour
         {
             pauseOverlay.transform.SetAsLastSibling();
             pauseOverlay.SetActive(true);
+            SelectFirstButton(pauseOverlay);
         }
     }
 
@@ -195,6 +192,7 @@ public class PauseMenuController : MonoBehaviour
         {
             pauseOverlay.SetActive(true);
             pauseOverlay.transform.SetAsLastSibling();
+            SelectFirstButton(pauseOverlay);
         }
     }
 
@@ -222,7 +220,7 @@ public class PauseMenuController : MonoBehaviour
 #endif
     }
 
-    private void OnStarved()
+    private void OnRunEnded(bool won)
     {
         if (IsGameOver)
         {
@@ -236,19 +234,21 @@ public class PauseMenuController : MonoBehaviour
 
         SetOverlayActive(pauseOverlay, false);
 
-        if (survivedTimeText != null)
+        if (gameOverTitle != null)
         {
-            int totalSeconds = Mathf.FloorToInt(elapsedSurvivalTime);
-            int minutes = totalSeconds / 60;
-            int seconds = totalSeconds % 60;
-            string dayInfo = dayNightCycle != null ? $"Day {dayNightCycle.CurrentDay}  |  " : string.Empty;
-            survivedTimeText.text = $"You starved.\n{dayInfo}Survived: {minutes:00}:{seconds:00}";
+            gameOverTitle.text = won ? "You Survived" : "Game Over";
+            gameOverTitle.color = won ? new Color(1f, 0.78f, 0.34f, 1f) : new Color(0.95f, 0.34f, 0.30f, 1f);
+        }
+        if (resultText != null)
+        {
+            resultText.text = $"Nights {goal.NightsSurvived} / {goal.TargetNights}\nBest {goal.BestNights}";
         }
 
         if (gameOverOverlay != null)
         {
             gameOverOverlay.transform.SetAsLastSibling();
             gameOverOverlay.SetActive(true);
+            SelectFirstButton(gameOverOverlay);
         }
     }
 
@@ -270,9 +270,13 @@ public class PauseMenuController : MonoBehaviour
         {
             campfireCrafter = FindAnyObjectByType<CampfireCrafter>();
         }
-        if (dayNightCycle == null)
+        if (playerAttack == null)
         {
-            dayNightCycle = FindAnyObjectByType<DayNightCycle>();
+            playerAttack = FindAnyObjectByType<PlayerAttack>();
+        }
+        if (spearCrafter == null)
+        {
+            spearCrafter = FindAnyObjectByType<SpearCrafter>();
         }
         if (inventoryUI == null)
         {
@@ -298,28 +302,46 @@ public class PauseMenuController : MonoBehaviour
         {
             campfireCrafter.enabled = enabledState;
         }
+        if (playerAttack != null)
+        {
+            playerAttack.enabled = enabledState;
+        }
+        if (spearCrafter != null)
+        {
+            spearCrafter.enabled = enabledState;
+        }
     }
 
     private void Subscribe()
     {
-        if (subscribed || hunger == null)
+        if (subscribed || goal == null)
         {
             return;
         }
 
-        hunger.Starved += OnStarved;
+        goal.Ended += OnRunEnded;
         subscribed = true;
     }
 
     private void Unsubscribe()
     {
-        if (!subscribed || hunger == null)
+        if (!subscribed || goal == null)
         {
             return;
         }
 
-        hunger.Starved -= OnStarved;
+        goal.Ended -= OnRunEnded;
         subscribed = false;
+    }
+
+    // so the menu also works with arrows / gamepad
+    private static void SelectFirstButton(GameObject overlay)
+    {
+        Button button = overlay.GetComponentInChildren<Button>();
+        if (button != null && EventSystem.current != null)
+        {
+            EventSystem.current.SetSelectedGameObject(button.gameObject);
+        }
     }
 
     private static void SetOverlayActive(GameObject overlay, bool active)
@@ -369,13 +391,11 @@ public class PauseMenuController : MonoBehaviour
         bool hasSettings = SettingsPanel.ExistsInResources();
         bool hasMainMenu = HasMainMenu();
         float extra = ((hasSettings ? 1 : 0) + (hasMainMenu ? 1 : 0)) * ButtonStep;
-        RectTransform card = CreateCard("PauseCard", backdrop.transform, new Vector2(440f, 460f + extra));
+        RectTransform card = CreateCard("PauseCard", backdrop.transform, new Vector2(440f, 388f + extra));
 
         CreateLabel("Title", card, font, "Paused", 42f, FontStyles.Bold, new Vector2(0f, -30f), new Vector2(360f, 54f), Color.white);
 
-        CreateVolumeControl(card, font, new Vector2(0f, -104f));
-
-        float y = -184f;
+        float y = -112f;
         CreateButton("ResumeButton", card, font, "Resume", new Vector2(0f, y), new Color(0.24f, 0.56f, 0.32f, 1f), ResumeGame);
         y -= ButtonStep;
         if (hasSettings)
@@ -392,89 +412,10 @@ public class PauseMenuController : MonoBehaviour
         }
         CreateButton("QuitButton", card, font, "Quit", new Vector2(0f, y), new Color(0.55f, 0.22f, 0.22f, 1f), QuitGame);
 
-        CreateLabel("ControlsFooter", card, font, "WASD Move | F Gather | R Eat | C Campfire", 16f, FontStyles.Normal,
+        CreateLabel("ControlsFooter", card, font, "WASD Move | LMB Attack | F Gather | R Eat", 16f, FontStyles.Normal,
             new Vector2(0f, y - 82f), new Vector2(400f, 30f), new Color(0.8f, 0.8f, 0.8f, 0.9f));
 
         return backdrop;
-    }
-
-    private void CreateVolumeControl(Transform parent, TMP_FontAsset font, Vector2 anchoredPos)
-    {
-        float initialVolume = Mathf.Clamp01(AudioListener.volume);
-        volumeLabelText = CreateLabel("VolumeLabel", parent, font, $"Volume: {Mathf.RoundToInt(initialVolume * 100f)}%",
-            20f, FontStyles.Normal, anchoredPos, new Vector2(280f, 28f), new Color(0.92f, 0.92f, 0.92f, 1f));
-
-        GameObject sliderObj = new GameObject("VolumeSlider", typeof(RectTransform), typeof(Slider));
-        sliderObj.transform.SetParent(parent, false);
-        RectTransform sliderRect = sliderObj.GetComponent<RectTransform>();
-        sliderRect.anchorMin = new Vector2(0.5f, 1f);
-        sliderRect.anchorMax = new Vector2(0.5f, 1f);
-        sliderRect.pivot = new Vector2(0.5f, 1f);
-        sliderRect.anchoredPosition = anchoredPos + new Vector2(0f, -34f);
-        sliderRect.sizeDelta = new Vector2(280f, 24f);
-
-        // track background
-        GameObject bgObj = new GameObject("Background", typeof(RectTransform), typeof(Image));
-        bgObj.transform.SetParent(sliderRect, false);
-        RectTransform bgRect = bgObj.GetComponent<RectTransform>();
-        bgRect.anchorMin = new Vector2(0f, 0.3f);
-        bgRect.anchorMax = new Vector2(1f, 0.7f);
-        bgRect.offsetMin = Vector2.zero;
-        bgRect.offsetMax = Vector2.zero;
-        bgObj.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.18f);
-
-        // fill area
-        GameObject fillArea = new GameObject("FillArea", typeof(RectTransform));
-        fillArea.transform.SetParent(sliderRect, false);
-        RectTransform fillAreaRect = fillArea.GetComponent<RectTransform>();
-        fillAreaRect.anchorMin = new Vector2(0f, 0.3f);
-        fillAreaRect.anchorMax = new Vector2(1f, 0.7f);
-        fillAreaRect.offsetMin = Vector2.zero;
-        fillAreaRect.offsetMax = Vector2.zero;
-
-        GameObject fillObj = new GameObject("Fill", typeof(RectTransform), typeof(Image));
-        fillObj.transform.SetParent(fillAreaRect, false);
-        RectTransform fillRect = fillObj.GetComponent<RectTransform>();
-        fillRect.anchorMin = Vector2.zero;
-        fillRect.anchorMax = Vector2.one;
-        fillRect.offsetMin = Vector2.zero;
-        fillRect.offsetMax = Vector2.zero;
-        fillObj.GetComponent<Image>().color = new Color(0.32f, 0.78f, 0.36f, 1f);
-
-        // handle
-        GameObject handleArea = new GameObject("HandleSlideArea", typeof(RectTransform));
-        handleArea.transform.SetParent(sliderRect, false);
-        RectTransform handleAreaRect = handleArea.GetComponent<RectTransform>();
-        handleAreaRect.anchorMin = Vector2.zero;
-        handleAreaRect.anchorMax = Vector2.one;
-        handleAreaRect.offsetMin = Vector2.zero;
-        handleAreaRect.offsetMax = Vector2.zero;
-
-        GameObject handleObj = new GameObject("Handle", typeof(RectTransform), typeof(Image));
-        handleObj.transform.SetParent(handleAreaRect, false);
-        RectTransform handleRect = handleObj.GetComponent<RectTransform>();
-        handleRect.sizeDelta = new Vector2(18f, 24f);
-        Image handleImg = handleObj.GetComponent<Image>();
-        handleImg.color = Color.white;
-
-        Slider slider = sliderObj.GetComponent<Slider>();
-        slider.fillRect = fillRect;
-        slider.handleRect = handleRect;
-        slider.targetGraphic = handleImg;
-        slider.direction = Slider.Direction.LeftToRight;
-        slider.minValue = 0f;
-        slider.maxValue = 1f;
-        slider.value = initialVolume;
-        slider.onValueChanged.AddListener(OnVolumeChanged);
-    }
-
-    private void OnVolumeChanged(float value)
-    {
-        AudioListener.volume = Mathf.Clamp01(value);
-        if (volumeLabelText != null)
-        {
-            volumeLabelText.text = $"Volume: {Mathf.RoundToInt(AudioListener.volume * 100f)}%";
-        }
     }
 
     private GameObject BuildGameOverOverlay(Transform canvasTransform, TMP_FontAsset font)
@@ -484,10 +425,10 @@ public class PauseMenuController : MonoBehaviour
         float extra = hasMainMenu ? ButtonStep : 0f;
         RectTransform card = CreateCard("GameOverCard", backdrop.transform, new Vector2(420f, 340f + extra));
 
-        CreateLabel("Title", card, font, "Game Over", 42f, FontStyles.Bold, new Vector2(0f, -34f), new Vector2(360f, 54f),
+        gameOverTitle = CreateLabel("Title", card, font, "Game Over", 42f, FontStyles.Bold, new Vector2(0f, -34f), new Vector2(360f, 54f),
             new Color(0.95f, 0.34f, 0.30f, 1f));
 
-        survivedTimeText = CreateLabel("SurvivedText", card, font, "You starved.", 22f, FontStyles.Normal,
+        resultText = CreateLabel("ResultText", card, font, string.Empty, 24f, FontStyles.Normal,
             new Vector2(0f, -104f), new Vector2(360f, 64f), new Color(0.92f, 0.92f, 0.92f, 1f));
 
         CreateButton("RestartButton", card, font, "Try Again", new Vector2(0f, -192f), new Color(0.24f, 0.56f, 0.32f, 1f), RestartGame);

@@ -21,6 +21,7 @@ public class PlayerGatherer : MonoBehaviour
     public event Action<ResourceType> Gathered;
 
     private PlayerInventory inventory;
+    private PlayerMovement movement;
     private PlayerControls controls;
     private readonly Collider[] hits = new Collider[16];
     private float nextGatherTime;
@@ -31,6 +32,7 @@ public class PlayerGatherer : MonoBehaviour
     {
         // inventory is on the same object
         inventory = GetComponent<PlayerInventory>();
+        movement = GetComponent<PlayerMovement>();
         controls = new PlayerControls();
     }
 
@@ -82,9 +84,14 @@ public class PlayerGatherer : MonoBehaviour
             return false;
         }
 
+        Vector3 toTarget = CurrentTarget.transform.position - transform.position;
         if (!CurrentTarget.TryGather(out ResourceType type))
         {
             return false;
+        }
+        if (movement != null)
+        {
+            movement.Face(toTarget);
         }
 
         nextGatherTime = Time.time + gatherCooldown;

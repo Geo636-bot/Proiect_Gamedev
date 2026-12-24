@@ -23,6 +23,7 @@ public class AudioManager : MonoBehaviour
     [Header("Resource feedback")]
     [SerializeField] private AudioClip woodDepletedClip;  // tree falls
     [SerializeField] private AudioClip stoneDepletedClip; // rock breaks
+    [SerializeField, Range(0f, 1f)] private float stoneDepletedVolume = 0.25f;
     [SerializeField] private AudioClip regrewClip;        // bush grows berries back
 
     [Header("Campfire")]
@@ -39,6 +40,15 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private AudioClip exhaustedClip;   // heavy breathing when sprinting out
     [SerializeField] private AudioClip stomachGrowlClip;// low hunger
 
+    [Header("Fighting")]
+    [SerializeField] private AudioClip attackClip;
+    [SerializeField] private AudioClip hurtClip;
+    [SerializeField] private AudioClip[] monsterGrowlClips;
+    [SerializeField] private float growlGap = 1.5f; // so many monsters dont growl at once
+    [SerializeField] private AudioClip monsterHitClip;
+    [SerializeField] private AudioClip monsterDeathClip;
+    [SerializeField] private AudioClip wonClip;
+
     [Header("Action failure")]
     [SerializeField] private AudioClip failClip;        // can't craft / refuel / spot blocked
 
@@ -54,11 +64,16 @@ public class AudioManager : MonoBehaviour
     [SerializeField] private PlayerGatherer gatherer;
 
     private Coroutine ambientFadeRoutine;
+    private float nextGrowlTime;
 
     // cached so we unsubscribe from exactly what we subscribed to
     private PlayerHunger hunger;
     private PlayerMovement movement;
     private CampfireCrafter crafter;
+    private SpearCrafter spearCrafter;
+    private PlayerAttack attack;
+    private PlayerHealth health;
+    private SurvivalGoal goal;
     private DayNightCycle cycle;
     private bool started;
     private bool subscribed;
@@ -89,11 +104,30 @@ public class AudioManager : MonoBehaviour
         {
             musicSource.clip = backgroundMusic;
             musicSource.loop = true;
-            musicSource.volume = musicVolume;
             musicSource.Play();
         }
 
         ConfigureAmbient();
+        ApplyVolumes();
+    }
+
+    private float AmbientLevel => ambientVolume * GameSettings.EffectsVolume;
+    private float FireLoopLevel => fireLoopVolume * GameSettings.EffectsVolume;
+
+    private void ApplyVolumes()
+    {
+        if (musicSource != null) musicSource.volume = musicVolume * GameSettings.MusicVolume;
+        if (sfxSource != null) sfxSource.volume = GameSettings.EffectsVolume;
+
+        bool night = cycle != null && cycle.IsNight;
+        AudioSource ambient = night ? nightAmbientSource : dayAmbientSource;
+        if (ambientFadeRoutine == null && ambient != null) ambient.volume = AmbientLevel;
+
+        foreach (Campfire fire in trackedFires)
+        {
+            AudioSource loop = fire != null ? fire.GetComponent<AudioSource>() : null;
+            if (loop != null) loop.volume = FireLoopLevel;
+        }
     }
 
     private void Subscribe()
@@ -117,7 +151,6 @@ public class AudioManager : MonoBehaviour
         if (hunger != null)
         {
             hunger.Ate += OnAte;
-            hunger.Starved += OnStarved;
             hunger.HungerDroppedBelowQuarter += OnHungerDroppedBelowQuarter;
         }
 
@@ -136,6 +169,31 @@ public class AudioManager : MonoBehaviour
             crafter.CampfireFailed += OnCampfireFailed;
         }
 
+        spearCrafter = FindAnyObjectByType<SpearCrafter>();
+        if (spearCrafter != null)
+        {
+            spearCrafter.Crafted += OnSpearCrafted;
+            spearCrafter.Failed += OnCampfireFailed;
+        }
+
+        attack = FindAnyObjectByType<PlayerAttack>();
+        if (attack != null)
+        {
+            attack.Swung += OnSwung;
+        }
+
+        health = FindAnyObjectByType<PlayerHealth>();
+        if (health != null)
+        {
+            health.Damaged += OnDamaged;
+        }
+
+        goal = FindAnyObjectByType<SurvivalGoal>();
+        if (goal != null)
+        {
+            goal.Ended += OnRunEnded;
+        }
+
         cycle = FindAnyObjectByType<DayNightCycle>();
         if (cycle != null)
         {
@@ -145,6 +203,10 @@ public class AudioManager : MonoBehaviour
 
         ResourceNode.Depleted += OnResourceDepleted;
         ResourceNode.Regrew += OnResourceRegrew;
+        Monster.Growled += OnMonsterGrowled;
+        Monster.Hurt += OnMonsterHurt;
+        Monster.Killed += OnMonsterKilled;
+        GameSettings.Changed += ApplyVolumes;
 
         foreach (Campfire fire in FindObjectsByType<Campfire>())
         {
@@ -168,7 +230,6 @@ public class AudioManager : MonoBehaviour
         if (hunger != null)
         {
             hunger.Ate -= OnAte;
-            hunger.Starved -= OnStarved;
             hunger.HungerDroppedBelowQuarter -= OnHungerDroppedBelowQuarter;
         }
 
@@ -185,6 +246,27 @@ public class AudioManager : MonoBehaviour
             crafter.CampfireFailed -= OnCampfireFailed;
         }
 
+        if (spearCrafter != null)
+        {
+            spearCrafter.Crafted -= OnSpearCrafted;
+            spearCrafter.Failed -= OnCampfireFailed;
+        }
+
+        if (attack != null)
+        {
+            attack.Swung -= OnSwung;
+        }
+
+        if (health != null)
+        {
+            health.Damaged -= OnDamaged;
+        }
+
+        if (goal != null)
+        {
+            goal.Ended -= OnRunEnded;
+        }
+
         if (cycle != null)
         {
             cycle.NightStarted -= OnNightStarted;
@@ -193,6 +275,10 @@ public class AudioManager : MonoBehaviour
 
         ResourceNode.Depleted -= OnResourceDepleted;
         ResourceNode.Regrew -= OnResourceRegrew;
+        Monster.Growled -= OnMonsterGrowled;
+        Monster.Hurt -= OnMonsterHurt;
+        Monster.Killed -= OnMonsterKilled;
+        GameSettings.Changed -= ApplyVolumes;
 
         foreach (Campfire fire in trackedFires)
         {
@@ -237,14 +323,14 @@ public class AudioManager : MonoBehaviour
         AudioSource active = night ? nightAmbientSource : dayAmbientSource;
         if (active != null && active.clip != null)
         {
-            active.volume = ambientVolume;
+            active.volume = AmbientLevel;
             active.Play();
         }
     }
 
     // ----- helpers -----
 
-    private void PlayClip(AudioClip clip, bool varyPitch = true)
+    private void PlayClip(AudioClip clip, bool varyPitch = true, float volume = 1f)
     {
         if (clip == null || sfxSource == null)
         {
@@ -252,7 +338,7 @@ public class AudioManager : MonoBehaviour
         }
 
         sfxSource.pitch = varyPitch ? Random.Range(pitchRange.x, pitchRange.y) : 1f;
-        sfxSource.PlayOneShot(clip);
+        sfxSource.PlayOneShot(clip, volume);
     }
 
     // ----- event handlers -----
@@ -269,8 +355,14 @@ public class AudioManager : MonoBehaviour
             return;
         }
 
-        AudioClip clip = node.Type == ResourceType.Stone ? stoneDepletedClip : woodDepletedClip;
-        PlayClip(clip, false);
+        if (node.Type == ResourceType.Stone)
+        {
+            PlayClip(stoneDepletedClip, false, stoneDepletedVolume);
+        }
+        else
+        {
+            PlayClip(woodDepletedClip, false);
+        }
     }
 
     private void OnResourceRegrew(ResourceNode node)
@@ -283,9 +375,15 @@ public class AudioManager : MonoBehaviour
         PlayClip(eatClip);
     }
 
-    private void OnStarved()
+    private void OnRunEnded(bool won)
     {
-        // silence everything else so the game-over sound is clearly heard
+        if (won)
+        {
+            PlayClip(wonClip, false);
+            return;
+        }
+
+        // silence everything else so the last sound is clearly heard
         if (ambientFadeRoutine != null)
         {
             StopCoroutine(ambientFadeRoutine);
@@ -343,6 +441,41 @@ public class AudioManager : MonoBehaviour
         }
     }
 
+    private void OnSpearCrafted()
+    {
+        PlayClip(craftedClip, false);
+    }
+
+    private void OnSwung()
+    {
+        PlayClip(attackClip);
+    }
+
+    private void OnDamaged()
+    {
+        PlayClip(hurtClip);
+    }
+
+    private void OnMonsterGrowled(Monster monster)
+    {
+        if (Time.time < nextGrowlTime || monsterGrowlClips.Length == 0)
+        {
+            return;
+        }
+        nextGrowlTime = Time.time + growlGap;
+        PlayClip(monsterGrowlClips[Random.Range(0, monsterGrowlClips.Length)]);
+    }
+
+    private void OnMonsterHurt(Monster monster)
+    {
+        PlayClip(monsterHitClip);
+    }
+
+    private void OnMonsterKilled(Monster monster)
+    {
+        PlayClip(monsterDeathClip);
+    }
+
     private void OnCampfireRefueled()
     {
         PlayClip(refueledClip, false);
@@ -376,7 +509,7 @@ public class AudioManager : MonoBehaviour
         }
 
         loopSource.clip = fireLoopClip;
-        loopSource.volume = fireLoopVolume;
+        loopSource.volume = FireLoopLevel;
         loopSource.Play();
     }
 
@@ -441,7 +574,7 @@ public class AudioManager : MonoBehaviour
         {
             elapsed += Time.unscaledDeltaTime;
             float t = Mathf.Clamp01(elapsed / ambientFadeSeconds);
-            to.volume = Mathf.Lerp(toStart, ambientVolume, t);
+            to.volume = Mathf.Lerp(toStart, AmbientLevel, t);
             if (from != null)
             {
                 from.volume = Mathf.Lerp(fromStart, 0f, t);
@@ -449,7 +582,7 @@ public class AudioManager : MonoBehaviour
             yield return null;
         }
 
-        to.volume = ambientVolume;
+        to.volume = AmbientLevel;
         if (from != null)
         {
             // really stop it, otherwise a long clip keeps running in the background

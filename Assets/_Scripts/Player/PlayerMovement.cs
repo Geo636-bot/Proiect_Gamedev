@@ -9,6 +9,7 @@ public class PlayerMovement : MonoBehaviour
     [SerializeField] private float moveSpeed = 5f;
     [SerializeField] private float sprintMultiplier = 1.6f;
     [SerializeField] private float turnSpeed = 12f;
+    [SerializeField] private float faceTime = 0.25f; // keeps looking at the target after an action
 
     [Header("Stamina (for sprint)")]
     [SerializeField] private float maxStamina = 100f;
@@ -32,6 +33,8 @@ public class PlayerMovement : MonoBehaviour
     private Transform cameraTransform;
     private PlayerControls controls;
     private Vector3 moveDirection;
+    private Vector3 faceDirection;
+    private float faceEndTime;
     private bool isSprinting;
     private float regenStartTime;
     private float nextStepTime;
@@ -83,6 +86,13 @@ public class PlayerMovement : MonoBehaviour
         isSprinting = wantsSprint && !IsExhausted && Stamina > 0f;
         UpdateStamina();
         HandleFootsteps();
+    }
+
+    public void Face(Vector3 direction)
+    {
+        direction.y = 0f;
+        faceDirection = direction;
+        faceEndTime = Time.time + faceTime;
     }
 
     private void HandleFootsteps()
@@ -146,11 +156,13 @@ public class PlayerMovement : MonoBehaviour
         float speed = isSprinting ? moveSpeed * sprintMultiplier : moveSpeed;
         rb.MovePosition(rb.position + moveDirection * (speed * Time.fixedDeltaTime));
 
-        // turn towards the move direction
-        if (moveDirection.sqrMagnitude > 0.0001f)
+        bool isFacing = Time.time < faceEndTime;
+        Vector3 lookDirection = isFacing ? faceDirection : moveDirection;
+        if (lookDirection.sqrMagnitude > 0.0001f)
         {
-            Quaternion targetRotation = Quaternion.LookRotation(moveDirection, Vector3.up);
-            rb.MoveRotation(Quaternion.Slerp(rb.rotation, targetRotation, turnSpeed * Time.fixedDeltaTime));
+            Quaternion targetRotation = Quaternion.LookRotation(lookDirection, Vector3.up);
+            float speedFactor = isFacing ? 2f : 1f;
+            rb.MoveRotation(Quaternion.Slerp(rb.rotation, targetRotation, turnSpeed * speedFactor * Time.fixedDeltaTime));
         }
     }
 }

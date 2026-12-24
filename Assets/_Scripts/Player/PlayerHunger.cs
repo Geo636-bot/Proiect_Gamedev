@@ -27,7 +27,7 @@ public class PlayerHunger : MonoBehaviour
     public event Action HungerDroppedBelowQuarter;   // fired once when hunger falls below 25%
 
     private PlayerInventory inventory;
-    private Vector3 lastPosition;
+    private PlayerMovement movement;
     private float nextEatTime;
     private float lastNotifiedHunger;
     private bool lowHungerNotified;
@@ -35,9 +35,9 @@ public class PlayerHunger : MonoBehaviour
     void Awake()
     {
         inventory = GetComponent<PlayerInventory>();
+        movement = GetComponent<PlayerMovement>();
         CurrentHunger = maxHunger;
         lastNotifiedHunger = CurrentHunger;
-        lastPosition = transform.position;
     }
 
     void Start()
@@ -54,7 +54,6 @@ public class PlayerHunger : MonoBehaviour
 
         DrainHunger();
         HandleEatInput();
-        lastPosition = transform.position;
     }
 
     // consumes one berry from inventory if the player is hungry
@@ -114,7 +113,7 @@ public class PlayerHunger : MonoBehaviour
         }
 
         float rate = drainPerSecond;
-        if (IsMovingAndSprinting())
+        if (movement != null && movement.IsSprinting)
         {
             rate *= sprintDrainMultiplier;
         }
@@ -157,21 +156,6 @@ public class PlayerHunger : MonoBehaviour
         {
             TryEatBerry();
         }
-    }
-
-    private bool IsMovingAndSprinting()
-    {
-        bool moved = (transform.position - lastPosition).sqrMagnitude > 0.0001f;
-        if (!moved)
-        {
-            return false;
-        }
-
-        bool sprintHeld =
-            (Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed) ||
-            (Gamepad.current != null && Gamepad.current.leftStickButton.isPressed);
-
-        return sprintHeld;
     }
 
     private void NotifyChanged()

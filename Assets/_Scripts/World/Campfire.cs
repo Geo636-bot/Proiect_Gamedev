@@ -20,6 +20,11 @@ public class Campfire : MonoBehaviour
     public float FuelRatio => maxFuelSeconds > 0f ? Mathf.Clamp01(CurrentFuel / maxFuelSeconds) : 0f;
     public bool IsLit => CurrentFuel > 0f;
     public float WarmthRadius => warmthRadius;
+    // gets smaller together with the light
+    public float SafeRadius => IsLit ? warmthRadius * Mathf.Lerp(0.45f, 1f, LightStrength) : 0f;
+
+    // keep strong light until the last 25% of fuel so it stays useful
+    private float LightStrength => Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(FuelRatio * 1.4f));
 
     // fired when the fire ignites (fuel from 0 to >0) or burns out (fuel reaches 0)
     public event Action<Campfire> Lit;
@@ -61,6 +66,29 @@ public class Campfire : MonoBehaviour
                 return true;
             }
         }
+        return false;
+    }
+
+    // the lit fire that keeps this position safe from monsters
+    public static bool TryGetCovering(Vector3 position, float margin, out Campfire covering)
+    {
+        foreach (Campfire fire in ActiveCampfires)
+        {
+            if (fire == null || !fire.IsLit)
+            {
+                continue;
+            }
+
+            Vector3 offset = position - fire.transform.position;
+            offset.y = 0f;
+            float radius = fire.SafeRadius + margin;
+            if (offset.sqrMagnitude < radius * radius)
+            {
+                covering = fire;
+                return true;
+            }
+        }
+        covering = null;
         return false;
     }
 
@@ -197,8 +225,7 @@ public class Campfire : MonoBehaviour
         float flicker = 0.88f + 0.12f * Mathf.Sin((Time.time + flickerSeed) * 11f)
             + 0.06f * Mathf.Sin((Time.time + flickerSeed) * 23f);
 
-        // keep strong light until the last 25% of fuel so it stays useful
-        float strength = Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(ratio * 1.4f));
+        float strength = LightStrength;
 
         if (fireLight != null)
         {

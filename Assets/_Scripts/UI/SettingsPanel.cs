@@ -4,7 +4,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // settings screen shared by the main menu and the pause menu
-// it is one prefab (_Prefabs/Resources/UI/SettingsPanel), so the audio settings only have to be added once
+// it is one prefab (_Prefabs/Resources/UI/SettingsPanel)
 public class SettingsPanel : MonoBehaviour
 {
     // path inside a Resources folder, used by the pause menu (it is built from code, so it has no Inspector references)
@@ -12,33 +12,49 @@ public class SettingsPanel : MonoBehaviour
 
     [SerializeField] private Button backButton;
 
+    [Header("Settings")]
+    [SerializeField] private Slider masterSlider;
+    [SerializeField] private Slider musicSlider;
+    [SerializeField] private Slider effectsSlider;
+    [SerializeField] private Toggle fullscreenToggle;
+
     public event Action Closed;
 
     public bool IsOpen => gameObject.activeSelf;
 
     void Awake()
     {
-        if (backButton != null)
-        {
-            backButton.onClick.AddListener(Close);
-        }
+        backButton.onClick.AddListener(Close);
+        masterSlider.onValueChanged.AddListener(SetMaster);
+        musicSlider.onValueChanged.AddListener(SetMusic);
+        effectsSlider.onValueChanged.AddListener(SetEffects);
+        fullscreenToggle.onValueChanged.AddListener(SetFullscreen);
     }
 
     void OnDestroy()
     {
-        if (backButton != null)
-        {
-            backButton.onClick.RemoveListener(Close);
-        }
+        backButton.onClick.RemoveListener(Close);
+        masterSlider.onValueChanged.RemoveListener(SetMaster);
+        musicSlider.onValueChanged.RemoveListener(SetMusic);
+        effectsSlider.onValueChanged.RemoveListener(SetEffects);
+        fullscreenToggle.onValueChanged.RemoveListener(SetFullscreen);
+    }
+
+    void OnEnable()
+    {
+        masterSlider.SetValueWithoutNotify(GameSettings.MasterVolume);
+        musicSlider.SetValueWithoutNotify(GameSettings.MusicVolume);
+        effectsSlider.SetValueWithoutNotify(GameSettings.EffectsVolume);
+        fullscreenToggle.SetIsOnWithoutNotify(Screen.fullScreen);
     }
 
     public void Open()
     {
         gameObject.SetActive(true);
         transform.SetAsLastSibling(); // on top of the other UI
-        if (backButton != null && EventSystem.current != null)
+        if (EventSystem.current != null)
         {
-            EventSystem.current.SetSelectedGameObject(backButton.gameObject);
+            EventSystem.current.SetSelectedGameObject(masterSlider.gameObject);
         }
     }
 
@@ -48,6 +64,7 @@ public class SettingsPanel : MonoBehaviour
         {
             return;
         }
+        PlayerPrefs.Save();
         gameObject.SetActive(false);
         Closed?.Invoke();
     }
@@ -69,5 +86,25 @@ public class SettingsPanel : MonoBehaviour
     public static bool ExistsInResources()
     {
         return Resources.Load<SettingsPanel>(ResourcePath) != null;
+    }
+
+    private static void SetMaster(float value)
+    {
+        GameSettings.MasterVolume = value;
+    }
+
+    private static void SetMusic(float value)
+    {
+        GameSettings.MusicVolume = value;
+    }
+
+    private static void SetEffects(float value)
+    {
+        GameSettings.EffectsVolume = value;
+    }
+
+    private static void SetFullscreen(bool value)
+    {
+        Screen.fullScreenMode = value ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
     }
 }

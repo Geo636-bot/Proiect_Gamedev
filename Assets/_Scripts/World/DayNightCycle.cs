@@ -22,7 +22,7 @@ public class DayNightCycle : MonoBehaviour
     [Header("Sun intensity")]
     [SerializeField] private float dayIntensity = 1.2f;
     [SerializeField] private float duskIntensity = 0.55f;
-    [SerializeField] private float nightIntensity = 0.16f;
+    [SerializeField] private float nightIntensity = 0.3f;
 
     [Header("Sun colors")]
     [SerializeField] private Color dawnColor = new Color(1.00f, 0.72f, 0.48f, 1f);
@@ -32,9 +32,9 @@ public class DayNightCycle : MonoBehaviour
 
     [Header("Ambient colors")]
     [SerializeField] private Color daySkyAmbient = new Color(0.62f, 0.69f, 0.80f, 1f);
-    [SerializeField] private Color nightSkyAmbient = new Color(0.08f, 0.11f, 0.20f, 1f);
+    [SerializeField] private Color nightSkyAmbient = new Color(0.17f, 0.21f, 0.35f, 1f);
     [SerializeField] private Color dayEquatorAmbient = new Color(0.47f, 0.49f, 0.45f, 1f);
-    [SerializeField] private Color nightEquatorAmbient = new Color(0.06f, 0.08f, 0.14f, 1f);
+    [SerializeField] private Color nightEquatorAmbient = new Color(0.12f, 0.15f, 0.25f, 1f);
     [SerializeField] private Color dayGroundAmbient = new Color(0.25f, 0.23f, 0.20f, 1f);
     [SerializeField] private Color nightGroundAmbient = new Color(0.04f, 0.04f, 0.06f, 1f);
 

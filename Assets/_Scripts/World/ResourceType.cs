@@ -3,5 +3,6 @@ public enum ResourceType
 {
     Wood,
     Stone,
-    Berries
+    Berries,
+    Spear
 }

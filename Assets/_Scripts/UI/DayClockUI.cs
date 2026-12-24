@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// top-center HUD badge showing the current day, phase (Dawn/Day/Dusk/Night), and clock
+// top-center HUD badge showing the current day and clock
 public class DayClockUI : MonoBehaviour
 {
     [Header("Data source")]
@@ -82,7 +82,7 @@ public class DayClockUI : MonoBehaviour
 
         if (clockText != null)
         {
-            clockText.text = $"Day {cycle.CurrentDay}  |  {cycle.CurrentPhase}  {cycle.FormattedClock}";
+            clockText.text = $"Day {cycle.CurrentDay}   {cycle.FormattedClock}";
         }
 
         if (progressImage != null)
@@ -133,7 +133,7 @@ public class DayClockUI : MonoBehaviour
         panelRect.anchorMax = new Vector2(0.5f, 1f);
         panelRect.pivot = new Vector2(0.5f, 1f);
         panelRect.anchoredPosition = new Vector2(0f, -24f);
-        panelRect.sizeDelta = new Vector2(320f, 54f);
+        panelRect.sizeDelta = new Vector2(220f, 50f);
 
         Image panelBg = panelObj.GetComponent<Image>();
         panelBg.color = new Color(0f, 0f, 0f, 0.45f);

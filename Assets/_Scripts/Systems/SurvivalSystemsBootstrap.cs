@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// wires Sprint 3 survival components at runtime if they are not already placed in the scene
+// wires the survival components at runtime if they are not already placed in the scene
 // keeps Game.unity untouched to avoid merge conflicts while multiple teammates edit the project
 public static class SurvivalSystemsBootstrap
 {
@@ -24,69 +24,60 @@ public static class SurvivalSystemsBootstrap
             return;
         }
 
-        PlayerHunger hunger = inventory.GetComponent<PlayerHunger>();
-        if (hunger == null)
+        GameObject player = inventory.gameObject;
+        PlayerHunger hunger = GetOrAdd<PlayerHunger>(player);
+        PlayerHealth health = GetOrAdd<PlayerHealth>(player);
+        GetOrAdd<CampfireCrafter>(player);
+        GetOrAdd<SpearCrafter>(player);
+        GetOrAdd<PlayerAttack>(player);
+
+        DayNightCycle cycle = FindOrCreate<DayNightCycle>();
+        SurvivalGoal goal = FindOrCreate<SurvivalGoal>();
+        goal.Initialize(cycle, hunger, health);
+        FindOrCreate<MonsterSpawner>().Initialize(cycle, health);
+
+        SurvivalHUD survivalHUD = SurvivalHUD.CreateFromResources(hud.transform);
+        if (survivalHUD != null)
         {
-            hunger = inventory.gameObject.AddComponent<PlayerHunger>();
+            survivalHUD.Initialize(player, goal, cycle);
+        }
+        else
+        {
+            Debug.LogError("Missing prefab Resources/UI/SurvivalHUD");
         }
 
-        CampfireCrafter crafter = inventory.GetComponent<CampfireCrafter>();
-        if (crafter == null)
+        if (Object.FindAnyObjectByType<DayClockUI>() == null)
         {
-            inventory.gameObject.AddComponent<CampfireCrafter>();
+            hud.gameObject.AddComponent<DayClockUI>().Initialize(cycle);
         }
-
-        DayNightCycle cycle = Object.FindAnyObjectByType<DayNightCycle>();
-        if (cycle == null)
+        if (Object.FindAnyObjectByType<PauseMenuController>() == null)
         {
-            GameObject cycleObj = new GameObject("DayNightCycle");
-            cycle = cycleObj.AddComponent<DayNightCycle>();
-        }
-
-        HungerBarUI hungerUI = Object.FindAnyObjectByType<HungerBarUI>();
-        if (hungerUI == null)
-        {
-            hungerUI = hud.gameObject.AddComponent<HungerBarUI>();
-            hungerUI.Initialize(hunger, inventory);
-        }
-
-        DayClockUI clockUI = Object.FindAnyObjectByType<DayClockUI>();
-        if (clockUI == null)
-        {
-            clockUI = hud.gameObject.AddComponent<DayClockUI>();
-            clockUI.Initialize(cycle);
-        }
-
-        PauseMenuController pauseMenu = Object.FindAnyObjectByType<PauseMenuController>();
-        if (pauseMenu == null)
-        {
-            pauseMenu = hud.gameObject.AddComponent<PauseMenuController>();
-            pauseMenu.Initialize(hunger);
+            hud.gameObject.AddComponent<PauseMenuController>().Initialize(goal);
         }
 
         UpdateControlsHelp(hud.transform);
     }
 
+    private static T GetOrAdd<T>(GameObject target) where T : Component
+    {
+        return target.TryGetComponent(out T component) ? component : target.AddComponent<T>();
+    }
+
+    private static T FindOrCreate<T>() where T : Component
+    {
+        T existing = Object.FindAnyObjectByType<T>();
+        return existing != null ? existing : new GameObject(typeof(T).Name).AddComponent<T>();
+    }
+
     private static void UpdateControlsHelp(Transform hudRoot)
     {
-        Transform controlsTransform = hudRoot.Find("ControlsHelp");
-        if (controlsTransform == null)
+        Transform controls = hudRoot.Find("ControlsHelp");
+        if (controls == null || !controls.TryGetComponent(out TMP_Text helpText))
         {
             return;
         }
 
-        TMP_Text helpText = controlsTransform.GetComponent<TMP_Text>();
-        if (helpText == null || helpText.text.Contains("Eat Berry"))
-        {
-            return;
-        }
-
-        helpText.text += "\nR - Eat Berry\nC - Campfire\nEsc - Pause";
-
-        RectTransform rect = controlsTransform.GetComponent<RectTransform>();
-        if (rect != null && rect.sizeDelta.y < 245f)
-        {
-            rect.sizeDelta = new Vector2(rect.sizeDelta.x, 245f);
-        }
+        helpText.text += "\nLMB - Attack\nEsc - Pause";
+        GetOrAdd<FadeOut>(controls.gameObject);
     }
 }

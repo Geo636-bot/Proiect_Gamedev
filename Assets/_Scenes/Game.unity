@@ -1203,6 +1203,14 @@ MonoBehaviour:
   - {fileID: 8300000, guid: e71fd6b2043b0e6a19a91dc33e7d0540, type: 3}
   exhaustedClip: {fileID: 8300000, guid: a6c345002b1bc4cb0bed6a832ac48975, type: 3}
   stomachGrowlClip: {fileID: 8300000, guid: 09457506e84f5c4778132a75ccd40652, type: 3}
+  attackClip: {fileID: 8300000, guid: 2a034136157d19848b92221bf5f6315a, type: 3}
+  hurtClip: {fileID: 8300000, guid: d63d71d52e9a018409594d684cb79a6c, type: 3}
+  monsterGrowlClips:
+  - {fileID: 8300000, guid: 2b860c734ac73bf418d59c666ee7de7a, type: 3}
+  - {fileID: 8300000, guid: 4ac8b0f50e7448908cafc8ed307f3843, type: 3}
+  monsterHitClip: {fileID: 8300000, guid: ddc70e435c7e84b4b95ea0c676436b2b, type: 3}
+  monsterDeathClip: {fileID: 8300000, guid: 89b541098468c8049a653a27fe705c78, type: 3}
+  wonClip: {fileID: 8300000, guid: 71046608b1753b043ab3bc00b3a5c48c, type: 3}
   failClip: {fileID: 8300000, guid: 8eba8a4d211d7ac4780bc90ce1660b46, type: 3}
   dayAmbientSource: {fileID: 1897235178}
   nightAmbientSource: {fileID: 1325666786}
@@ -1293,7 +1301,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &919539617
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2377,7 +2385,7 @@ MonoBehaviour:
   - prefab: {fileID: 4441304328233883180, guid: 952e5558500541a48ac5528d1d1c32c4, type: 3}
     count: 6
   - prefab: {fileID: 6152166097825007180, guid: 39ad5d6d612008840b7208b11a7a1a6a, type: 3}
-    count: 16
+    count: 12
   areaSize: {x: 56, y: 56}
   minDistance: 2.5
   safeRadius: 5
