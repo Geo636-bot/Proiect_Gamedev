@@ -1,3 +1,4 @@
+using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -29,6 +30,11 @@ public class CampfireCrafter : MonoBehaviour
     private Color temporaryColor;
     private float nextNearCheckTime;
     private bool subscribed;
+
+    // fired when a campfire is successfully placed / refueled / an action failed
+    public event Action CampfireCrafted;
+    public event Action CampfireRefueled;
+    public event Action CampfireFailed;
 
     void Awake()
     {
@@ -102,16 +108,19 @@ public class CampfireCrafter : MonoBehaviour
                 inventory.Add(ResourceType.Wood, -refuelWoodCost);
                 nearby.AddFuel(refuelSeconds);
                 ShowTemporaryStatus("Campfire refueled!", new Color(1f, 0.80f, 0.35f, 1f));
+                CampfireRefueled?.Invoke();
                 return true;
             }
 
             ShowTemporaryStatus($"Need {refuelWoodCost} Wood to refuel", new Color(0.95f, 0.72f, 0.25f, 1f));
+            CampfireFailed?.Invoke();
             return false;
         }
 
         if (!HasCraftResources())
         {
             ShowTemporaryStatus($"Need {woodCost} Wood & {stoneCost} Stone", new Color(0.95f, 0.72f, 0.25f, 1f));
+            CampfireFailed?.Invoke();
             return false;
         }
 
@@ -129,6 +138,7 @@ public class CampfireCrafter : MonoBehaviour
         if (Physics.CheckSphere(targetPos + Vector3.up * 0.8f, placementCheckRadius, blockingLayers, QueryTriggerInteraction.Ignore))
         {
             ShowTemporaryStatus("Spot blocked - move to open ground", new Color(0.95f, 0.45f, 0.35f, 1f));
+            CampfireFailed?.Invoke();
             return false;
         }
 
@@ -145,6 +155,7 @@ public class CampfireCrafter : MonoBehaviour
         }
 
         ShowTemporaryStatus("Campfire placed!", new Color(0.55f, 0.95f, 0.58f, 1f));
+        CampfireCrafted?.Invoke();
         return true;
     }
 

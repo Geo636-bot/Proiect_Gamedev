@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -28,6 +29,11 @@ public class ResourceNode : MonoBehaviour
     public string DisplayName => displayName;
     public int Amount => amount;
     public bool IsEmpty => amount <= 0;
+
+    // fired when the last unit is taken and the node disappears (tree falls, rock breaks)
+    public static event Action<ResourceNode> Depleted;
+    // fired when an empty bush regrows its fruit
+    public static event Action<ResourceNode> Regrew;
 
     void Awake()
     {
@@ -66,6 +72,7 @@ public class ResourceNode : MonoBehaviour
         }
         else
         {
+            Depleted?.Invoke(this);
             Destroy(gameObject);
         }
         return true;
@@ -78,6 +85,7 @@ public class ResourceNode : MonoBehaviour
         amount = startAmount;
         SetFruitsVisible(true);
         PlayPunch(); // little pop so you notice
+        Regrew?.Invoke(this);
     }
 
     private void SetFruitsVisible(bool visible)
