@@ -3,14 +3,19 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// settings screen shared by the main menu and the pause menu
-// it is one prefab (_Prefabs/Resources/UI/SettingsPanel), so the audio settings only have to be added once
+// settings screen for both menus
 public class SettingsPanel : MonoBehaviour
 {
-    // path inside a Resources folder, used by the pause menu (it is built from code, so it has no Inspector references)
+    // inside a Resources folder
     public const string ResourcePath = "UI/SettingsPanel";
 
     [SerializeField] private Button backButton;
+
+    [Header("Pages, in the same order")]
+    [SerializeField] private Button[] tabs;
+    [SerializeField] private GameObject[] pages;
+    [SerializeField] private Color tabColor = new Color(0.16f, 0.19f, 0.25f, 1f);
+    [SerializeField] private Color openTabColor = new Color(0.24f, 0.56f, 0.32f, 1f);
 
     public event Action Closed;
 
@@ -18,27 +23,40 @@ public class SettingsPanel : MonoBehaviour
 
     void Awake()
     {
-        if (backButton != null)
+        backButton.onClick.AddListener(Close);
+        for (int i = 0; i < tabs.Length; i++)
         {
-            backButton.onClick.AddListener(Close);
+            int page = i;
+            tabs[i].onClick.AddListener(() => ShowPage(page));
         }
+        ShowPage(0);
     }
 
     void OnDestroy()
     {
-        if (backButton != null)
+        backButton.onClick.RemoveListener(Close);
+        foreach (Button tab in tabs)
         {
-            backButton.onClick.RemoveListener(Close);
+            tab.onClick.RemoveAllListeners();
+        }
+    }
+
+    private void ShowPage(int page)
+    {
+        for (int i = 0; i < pages.Length; i++)
+        {
+            pages[i].SetActive(i == page);
+            tabs[i].image.color = i == page ? openTabColor : tabColor;
         }
     }
 
     public void Open()
     {
         gameObject.SetActive(true);
-        transform.SetAsLastSibling(); // on top of the other UI
-        if (backButton != null && EventSystem.current != null)
+        transform.SetAsLastSibling(); // above the other UI
+        if (EventSystem.current != null)
         {
-            EventSystem.current.SetSelectedGameObject(backButton.gameObject);
+            EventSystem.current.SetSelectedGameObject(tabs[0].gameObject);
         }
     }
 
@@ -49,10 +67,11 @@ public class SettingsPanel : MonoBehaviour
             return;
         }
         gameObject.SetActive(false);
+        PlayerPrefs.Save();
         Closed?.Invoke();
     }
 
-    // makes a closed copy of the prefab under the given canvas (null if the prefab is missing)
+    // closed copy or null if missing
     public static SettingsPanel CreateFromResources(Transform parent)
     {
         SettingsPanel prefab = Resources.Load<SettingsPanel>(ResourcePath);

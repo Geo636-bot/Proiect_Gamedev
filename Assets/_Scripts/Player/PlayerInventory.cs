@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-// what is in one inventory slot
+// content of one slot
 public readonly struct ItemStack
 {
     public readonly ItemData Item;
@@ -17,23 +17,23 @@ public readonly struct ItemStack
     public bool IsEmpty => Item == null || Count <= 0;
 }
 
-// inventory with slots, the first ones are the quick bar
-// GetCount / Add / Changed work with totals per resource, so the other scripts dont have to know about slots
+// inventory slots, tools are kept apart
 public class PlayerInventory : MonoBehaviour
 {
     public const int SlotCount = 12;
     public const int QuickBarSize = 6;
     private const string ItemsPath = "Items"; // inside a Resources folder
 
-    // (type, total)
+    // type and new total
     public event Action<ResourceType, int> Changed;
-    // any slot was changed (also when an item is only moved)
+    // also when an item only moves
     public event Action SlotsChanged;
 
-    // removing starts with this slot (-1 = none), so eating takes the berry from the slot you clicked
+    // removing starts here, -1 is none
     public int PreferredSlot { get; set; } = -1;
 
     private readonly ItemStack[] slots = new ItemStack[SlotCount];
+    private readonly List<ItemData> tools = new List<ItemData>();
     private readonly Dictionary<ResourceType, ItemData> items = new Dictionary<ResourceType, ItemData>();
 
     void Awake()
@@ -49,9 +49,38 @@ public class PlayerInventory : MonoBehaviour
         return slots[index];
     }
 
+    public IReadOnlyList<ItemData> Tools => tools;
+
+    // from a saved game
+    public void Restore(RunSave.Stack[] savedSlots, ResourceType[] savedTools)
+    {
+        for (int i = 0; i < SlotCount && i < savedSlots.Length; i++)
+        {
+            SetSlot(i, GetItem(savedSlots[i].type), savedSlots[i].count);
+        }
+        tools.Clear();
+        foreach (ResourceType type in savedTools)
+        {
+            tools.Add(GetItem(type));
+        }
+        SlotsChanged?.Invoke();
+    }
+
+    public ItemData GetItem(ResourceType type)
+    {
+        return items.TryGetValue(type, out ItemData item) ? item : null;
+    }
+
     public int GetCount(ResourceType type)
     {
         int total = 0;
+        foreach (ItemData tool in tools)
+        {
+            if (tool.Type == type)
+            {
+                total++;
+            }
+        }
         foreach (ItemStack slot in slots)
         {
             if (!slot.IsEmpty && slot.Item.Type == type)
@@ -62,9 +91,13 @@ public class PlayerInventory : MonoBehaviour
         return total;
     }
 
-    // is there room for at least one more?
+    // room for at least one more
     public bool CanAdd(ResourceType type)
     {
+        if (GetItem(type).IsTool)
+        {
+            return true;
+        }
         foreach (ItemStack slot in slots)
         {
             if (slot.IsEmpty || (slot.Item.Type == type && slot.Count < slot.Item.MaxStack))
@@ -75,7 +108,7 @@ public class PlayerInventory : MonoBehaviour
         return false;
     }
 
-    // a negative amount removes; returns how many did not fit
+    // negative removes, returns what is left
     public int Add(ResourceType type, int amount)
     {
         if (amount < 0)
@@ -90,7 +123,17 @@ public class PlayerInventory : MonoBehaviour
             return amount;
         }
 
-        // first the stacks that are already started, then the empty slots
+        if (item.IsTool)
+        {
+            for (int i = 0; i < amount; i++)
+            {
+                tools.Add(item);
+            }
+            NotifyChanged(type);
+            return 0;
+        }
+
+        // fill started stacks first
         int left = amount;
         for (int i = 0; i < SlotCount && left > 0; i++)
         {
@@ -114,7 +157,7 @@ public class PlayerInventory : MonoBehaviour
         return left;
     }
 
-    // same item = put together, anything else = swap
+    // joins the same items, swaps others
     public void Move(int from, int to)
     {
         if (from == to || slots[from].IsEmpty)
@@ -137,7 +180,7 @@ public class PlayerInventory : MonoBehaviour
         SlotsChanged?.Invoke();
     }
 
-    // empties the slot and returns what was in it
+    // empties the slot and returns it
     public ItemStack TakeSlot(int index)
     {
         ItemStack stack = slots[index];
@@ -151,12 +194,12 @@ public class PlayerInventory : MonoBehaviour
 
     private void Remove(ResourceType type, int amount)
     {
-        int left = amount;
+        int left = amount - tools.RemoveAll(tool => tool.Type == type);
         if (PreferredSlot >= 0)
         {
             left = TakeFromSlot(PreferredSlot, type, left);
         }
-        // from the last slot to the first, so the quick bar is emptied last
+        // empties the quick bar last
         for (int i = SlotCount - 1; i >= 0 && left > 0; i--)
         {
             left = TakeFromSlot(i, type, left);
@@ -168,7 +211,7 @@ public class PlayerInventory : MonoBehaviour
         }
     }
 
-    // returns how many did not fit
+    // returns what did not fit
     private int FillSlot(int index, ItemData item, int amount)
     {
         int count = slots[index].Count;
@@ -177,7 +220,7 @@ public class PlayerInventory : MonoBehaviour
         return amount - moved;
     }
 
-    // returns how many are still left to remove
+    // returns what is left to remove
     private int TakeFromSlot(int index, ResourceType type, int amount)
     {
         ItemStack slot = slots[index];

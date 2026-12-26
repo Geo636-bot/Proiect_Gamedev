@@ -50,11 +50,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2267177104661336905, guid: 85c9d08dfb86d4849aad5d2226f7944a, type: 3}
       propertyPath: amount
-      value: 4
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 2267177104661336905, guid: 85c9d08dfb86d4849aad5d2226f7944a, type: 3}
+      propertyPath: needsAxe
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2267177104661336905, guid: 85c9d08dfb86d4849aad5d2226f7944a, type: 3}
       propertyPath: displayName
-      value: Brad
+      value: Pine
       objectReference: {fileID: 0}
     - target: {fileID: 4313682785910761032, guid: 85c9d08dfb86d4849aad5d2226f7944a, type: 3}
       propertyPath: m_LocalScale.x

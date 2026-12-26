@@ -2,8 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// adds the inventory UI at runtime, same idea as SurvivalSystemsBootstrap
-// (Game.unity stays untouched, so no merge conflicts)
+// adds the inventory UI at runtime
 public static class InventoryBootstrap
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -26,6 +25,10 @@ public static class InventoryBootstrap
         {
             actions = inventory.gameObject.AddComponent<PlayerItemActions>();
         }
+        if (!inventory.TryGetComponent(out PlayerModes modes))
+        {
+            modes = inventory.gameObject.AddComponent<PlayerModes>();
+        }
 
         InventoryUI ui = InventoryUI.CreateFromResources(hud.transform);
         if (ui == null)
@@ -33,12 +36,12 @@ public static class InventoryBootstrap
             Debug.LogError("Missing prefab Resources/UI/InventoryUI");
             return;
         }
-        ui.Initialize(inventory, actions, hud);
+        ui.Initialize(inventory, actions, modes, hud);
 
         Transform help = hud.transform.Find("ControlsHelp");
         if (help != null && help.TryGetComponent(out TMP_Text helpText))
         {
-            helpText.text += "\nTab - Inventory\n1-6 - Use Item";
+            helpText.text += "\nTab - Bag";
         }
     }
 }

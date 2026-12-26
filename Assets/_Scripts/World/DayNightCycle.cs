@@ -9,12 +9,19 @@ public enum DayPhase
     Night
 }
 
-// drives the directional sun light and ambient colors across a full day/night loop
+// runs the clock and the sun
 public class DayNightCycle : MonoBehaviour
 {
-    [Header("Timing")]
-    [SerializeField, Min(10f)] private float dayDurationSeconds = 90f;
-    [SerializeField, Range(0f, 1f)] private float startTimeOfDay = 0.30f; // ~07:12 morning
+    private const float DawnStart = 0.22f;
+    private const float DuskStart = 0.74f;
+    private const float NightStart = 0.85f;
+
+    [Header("Timing, in seconds")]
+    [SerializeField, Min(1f)] private float daySeconds = 160f;
+    [SerializeField, Min(1f)] private float duskSeconds = 40f; // enough time to walk home
+    [SerializeField, Min(1f)] private float nightSeconds = 60f;
+    [SerializeField, Range(0f, 1f)] private float startTimeOfDay = 0.30f; // about 7 in the morning
+    [SerializeField] private float sunriseSeconds = 3f; // when all monsters are dead
 
     [Header("Sun reference (optional - auto-finds Directional Light)")]
     [SerializeField] private Light sunLight;
@@ -22,7 +29,7 @@ public class DayNightCycle : MonoBehaviour
     [Header("Sun intensity")]
     [SerializeField] private float dayIntensity = 1.2f;
     [SerializeField] private float duskIntensity = 0.55f;
-    [SerializeField] private float nightIntensity = 0.16f;
+    [SerializeField] private float nightIntensity = 0.5f;
 
     [Header("Sun colors")]
     [SerializeField] private Color dawnColor = new Color(1.00f, 0.72f, 0.48f, 1f);
@@ -32,9 +39,9 @@ public class DayNightCycle : MonoBehaviour
 
     [Header("Ambient colors")]
     [SerializeField] private Color daySkyAmbient = new Color(0.62f, 0.69f, 0.80f, 1f);
-    [SerializeField] private Color nightSkyAmbient = new Color(0.08f, 0.11f, 0.20f, 1f);
+    [SerializeField] private Color nightSkyAmbient = new Color(0.22f, 0.27f, 0.42f, 1f);
     [SerializeField] private Color dayEquatorAmbient = new Color(0.47f, 0.49f, 0.45f, 1f);
-    [SerializeField] private Color nightEquatorAmbient = new Color(0.06f, 0.08f, 0.14f, 1f);
+    [SerializeField] private Color nightEquatorAmbient = new Color(0.16f, 0.19f, 0.30f, 1f);
     [SerializeField] private Color dayGroundAmbient = new Color(0.25f, 0.23f, 0.20f, 1f);
     [SerializeField] private Color nightGroundAmbient = new Color(0.04f, 0.04f, 0.06f, 1f);
 
@@ -42,12 +49,20 @@ public class DayNightCycle : MonoBehaviour
     public float TimeOfDay { get; private set; }
     public DayPhase CurrentPhase { get; private set; }
     public bool IsNight => CurrentPhase == DayPhase.Night;
+    public bool IsDark => IsNight || CurrentPhase == DayPhase.Dusk;
+    // 0 is day, 1 is night
+    public float DuskProgress => IsNight ? 1f : Mathf.InverseLerp(DuskStart, NightStart, TimeOfDay);
+    // passed part of day or night
+    public float Progress => IsNight
+        ? Mathf.Repeat(TimeOfDay - NightStart, 1f) / (1f - NightStart + DawnStart)
+        : (TimeOfDay - DawnStart) / (NightStart - DawnStart);
 
-    public event Action<int> DayChanged;
     public event Action<DayPhase> PhaseChanged;
     public event Action NightStarted;
     public event Action DayStarted;
 
+    private bool isRushing; // the sun comes up early
+    private float rushSpeed;
     private Color initialSkyAmbient;
     private Color initialEquatorAmbient;
     private Color initialGroundAmbient;
@@ -57,10 +72,8 @@ public class DayNightCycle : MonoBehaviour
     {
         get
         {
-            float totalHours = TimeOfDay * 24f;
-            int hours = Mathf.FloorToInt(totalHours) % 24;
-            int minutes = Mathf.FloorToInt((totalHours - Mathf.Floor(totalHours)) * 60f);
-            return $"{hours:00}:{minutes:00}";
+            int tens = Mathf.FloorToInt(TimeOfDay * 24f * 6f) % 144; // only every ten minutes
+            return $"{tens / 6:00}:{tens % 6 * 10:00}";
         }
     }
 
@@ -90,20 +103,12 @@ public class DayNightCycle : MonoBehaviour
 
     void Update()
     {
-        if (Time.timeScale <= 0f || dayDurationSeconds <= 0f)
+        if (Time.timeScale <= 0f)
         {
             return;
         }
 
-        float previousTime = TimeOfDay;
-        TimeOfDay += Time.deltaTime / dayDurationSeconds;
-
-        if (TimeOfDay >= 1f)
-        {
-            TimeOfDay -= 1f;
-            CurrentDay++;
-            DayChanged?.Invoke(CurrentDay);
-        }
+        TimeOfDay = Mathf.Repeat(TimeOfDay + Time.deltaTime * ClockSpeed(), 1f);
 
         DayPhase nextPhase = EvaluatePhase(TimeOfDay);
         if (nextPhase != CurrentPhase)
@@ -118,14 +123,55 @@ public class DayNightCycle : MonoBehaviour
             }
             else if (oldPhase == DayPhase.Night && CurrentPhase == DayPhase.Dawn)
             {
+                // new day at dawn, not midnight
+                CurrentDay++;
                 DayStarted?.Invoke();
             }
         }
 
-        // avoid warning for unused local when only using TimeOfDay directly
-        if (previousTime != TimeOfDay)
+        ApplyLighting();
+    }
+
+    // from a saved game
+    public void Restore(int day, float time)
+    {
+        CurrentDay = day;
+        TimeOfDay = time;
+        CurrentPhase = EvaluatePhase(time);
+        ApplyLighting();
+    }
+
+    public void SetNightLength(float seconds)
+    {
+        nightSeconds = seconds;
+    }
+
+    // night won, the sun comes up
+    public void EndNight()
+    {
+        if (IsNight && !isRushing)
         {
-            ApplyLighting();
+            rushSpeed = Mathf.Repeat(startTimeOfDay - TimeOfDay, 1f) / sunriseSeconds;
+            isRushing = true;
+        }
+    }
+
+    // share of the day per second
+    private float ClockSpeed()
+    {
+        isRushing = isRushing && (IsNight || TimeOfDay < startTimeOfDay);
+        if (isRushing)
+        {
+            return rushSpeed;
+        }
+        switch (CurrentPhase)
+        {
+            case DayPhase.Night:
+                return (1f - NightStart + DawnStart) / nightSeconds;
+            case DayPhase.Dusk:
+                return (NightStart - DuskStart) / duskSeconds;
+            default:
+                return (DuskStart - startTimeOfDay) / daySeconds;
         }
     }
 
@@ -149,15 +195,18 @@ public class DayNightCycle : MonoBehaviour
 
     private void ApplyLighting()
     {
-        // smooth daylight curve: 0 at midnight (0.0), 1 at noon (0.5)
-        float sunHeight = -Mathf.Cos(TimeOfDay * Mathf.PI * 2f); // -1..1
-        float daylightFactor = Mathf.SmoothStep(0f, 1f, (sunHeight + 0.25f) / 1.15f);
+        // 0 at midnight, 1 at noon
+        float sunHeight = -Mathf.Cos(TimeOfDay * Mathf.PI * 2f); // from -1 to 1
+        float daylightFactor = Mathf.SmoothStep(0f, 1f, (sunHeight + 0.25f) / 0.75f);
 
         if (sunLight != null)
         {
-            // keep a readable overhead angle even at night so moonlight still casts subtle depth
+            // never too low, even at night
             float pitch = Mathf.Lerp(28f, 62f, daylightFactor);
-            float yaw = Mathf.Lerp(-60f, 120f, TimeOfDay);
+            // turns back slowly, shadows never jump
+            float yaw = IsNight
+                ? Mathf.Lerp(SunYaw(NightStart), SunYaw(DawnStart), Progress)
+                : SunYaw(TimeOfDay);
             sunLight.transform.rotation = Quaternion.Euler(pitch, yaw, 0f);
             sunLight.color = EvaluateSunColor(TimeOfDay);
             sunLight.intensity = EvaluateSunIntensity(TimeOfDay, daylightFactor);
@@ -166,6 +215,11 @@ public class DayNightCycle : MonoBehaviour
         RenderSettings.ambientSkyColor = Color.Lerp(nightSkyAmbient, daySkyAmbient, daylightFactor);
         RenderSettings.ambientEquatorColor = Color.Lerp(nightEquatorAmbient, dayEquatorAmbient, daylightFactor);
         RenderSettings.ambientGroundColor = Color.Lerp(nightGroundAmbient, dayGroundAmbient, daylightFactor);
+    }
+
+    private static float SunYaw(float t)
+    {
+        return Mathf.Lerp(-60f, 120f, t);
     }
 
     private Color EvaluateSunColor(float t)
@@ -199,17 +253,19 @@ public class DayNightCycle : MonoBehaviour
 
     private float EvaluateSunIntensity(float t, float daylightFactor)
     {
-        if (t >= 0.72f && t <= 0.84f)
+        float curve = Mathf.Lerp(nightIntensity, dayIntensity, daylightFactor);
+        if (t < 0.5f)
         {
-            float duskT = Mathf.InverseLerp(0.72f, 0.84f, t);
-            return Mathf.Lerp(dayIntensity, duskIntensity, duskT);
+            return curve;
         }
-        return Mathf.Lerp(nightIntensity, dayIntensity, daylightFactor);
+        // evening sun stays a bit stronger
+        float evening = Mathf.Lerp(duskIntensity, nightIntensity, Mathf.InverseLerp(DuskStart, NightStart, t));
+        return Mathf.Max(curve, evening);
     }
 
     private static DayPhase EvaluatePhase(float t)
     {
-        if (t >= 0.22f && t < 0.32f)
+        if (t >= DawnStart && t < 0.32f)
         {
             return DayPhase.Dawn;
         }
@@ -217,7 +273,7 @@ public class DayNightCycle : MonoBehaviour
         {
             return DayPhase.Day;
         }
-        if (t >= 0.74f && t < 0.85f)
+        if (t >= DuskStart && t < NightStart)
         {
             return DayPhase.Dusk;
         }
