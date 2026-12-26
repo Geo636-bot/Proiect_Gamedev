@@ -94,15 +94,23 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: e2821d3b5e1ba4540861511bf49d6115, type: 2}
     - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: damage
-      value: 22
+      value: 28
       objectReference: {fileID: 0}
     - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: staggers
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
+      propertyPath: stunTime
+      value: 1.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: biteRange
       value: 1.75
+      objectReference: {fileID: 0}
+    - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
+      propertyPath: dropCount
+      value: 2
       objectReference: {fileID: 0}
     - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: fearsFire
@@ -110,7 +118,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: maxHealth
-      value: 8
+      value: 18
       objectReference: {fileID: 0}
     - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: moveSpeed
@@ -126,7 +134,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: windupTime
-      value: 0.6
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: recoverTime
@@ -136,6 +144,18 @@ PrefabInstance:
       propertyPath: knockbackSpeed
       value: 3
       objectReference: {fileID: 0}
+    - target: {fileID: 6716479524136184722, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
+      propertyPath: parryKnockbackSpeed
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 6787999106943744131, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: e2821d3b5e1ba4540861511bf49d6115, type: 2}
+    - target: {fileID: 6787999106943744131, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
+      propertyPath: 'm_Materials.Array.data[1]'
+      value: 
+      objectReference: {fileID: 2100000, guid: a0fd1a77806b25248bf26217342f2510, type: 2}
     - target: {fileID: 6914575333814386213, guid: 9404aa92068685042b02f143c7fb9754, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 

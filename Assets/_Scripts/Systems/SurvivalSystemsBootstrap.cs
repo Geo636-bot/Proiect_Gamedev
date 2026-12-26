@@ -2,8 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// wires the survival components at runtime if they are not already placed in the scene
-// keeps Game.unity untouched to avoid merge conflicts while multiple teammates edit the project
+// adds missing systems to the scene
 public static class SurvivalSystemsBootstrap
 {
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -18,23 +17,44 @@ public static class SurvivalSystemsBootstrap
         PlayerInventory inventory = Object.FindAnyObjectByType<PlayerInventory>();
         HUDController hud = Object.FindAnyObjectByType<HUDController>();
 
-        // only attach in gameplay scenes that have both a player and a HUD
+        // needs a player and a HUD
         if (inventory == null || hud == null)
         {
             return;
         }
 
+        BaseGrid grid = FindOrCreate<BaseGrid>();
         GameObject player = inventory.gameObject;
-        PlayerHunger hunger = GetOrAdd<PlayerHunger>(player);
+        GetOrAdd<PlayerHunger>(player);
         PlayerHealth health = GetOrAdd<PlayerHealth>(player);
-        GetOrAdd<CampfireCrafter>(player);
-        GetOrAdd<SpearCrafter>(player);
+        GetOrAdd<PlayerModes>(player);
+        GetOrAdd<PlayerCrafting>(player);
+        GetOrAdd<BaseBuilder>(player);
+        GetOrAdd<PlayerVisual>(player);
+        GetOrAdd<PlayerGear>(player);
         GetOrAdd<PlayerAttack>(player);
+        GetOrAdd<PlayerParry>(player);
+        GetOrAdd<BossPowers>(player);
 
         DayNightCycle cycle = FindOrCreate<DayNightCycle>();
         SurvivalGoal goal = FindOrCreate<SurvivalGoal>();
-        goal.Initialize(cycle, hunger, health);
-        FindOrCreate<MonsterSpawner>().Initialize(cycle, health);
+        goal.Initialize(cycle, health);
+        Darkness darkness = Darkness.CreateFromResources();
+        darkness.Initialize(health, cycle);
+        GreatFire fire = GreatFire.CreateFromResources();
+        fire.Initialize(goal, darkness, health);
+        FindOrCreate<MonsterPaths>().Initialize(grid, player.transform);
+        MonsterSpawner spawner = FindOrCreate<MonsterSpawner>();
+        spawner.Initialize(cycle, health, goal);
+        FindOrCreate<GameFeel>().Initialize(player, spawner, fire);
+        ParryHintUI.Create(player);
+        RunSaver saver = FindOrCreate<RunSaver>();
+        saver.Initialize(player, cycle, goal, fire, spawner);
+        if (RunSave.IsContinuing && RunSave.TryRead(out RunSave save))
+        {
+            saver.Restore(save);
+        }
+        RunSave.IsContinuing = false;
 
         SurvivalHUD survivalHUD = SurvivalHUD.CreateFromResources(hud.transform);
         if (survivalHUD != null)
@@ -50,10 +70,7 @@ public static class SurvivalSystemsBootstrap
         {
             hud.gameObject.AddComponent<DayClockUI>().Initialize(cycle);
         }
-        if (Object.FindAnyObjectByType<PauseMenuController>() == null)
-        {
-            hud.gameObject.AddComponent<PauseMenuController>().Initialize(goal);
-        }
+        PauseMenuController.CreateFromResources(hud.transform).Initialize(goal, player);
 
         UpdateControlsHelp(hud.transform);
     }
@@ -77,7 +94,7 @@ public static class SurvivalSystemsBootstrap
             return;
         }
 
-        helpText.text += "\nLMB - Attack\nEsc - Pause";
+        helpText.text += "\nR - Eat\nC - Craft\nB - Build\nLMB - Attack, chop, mine\nRMB - Parry\nEsc - Pause";
         GetOrAdd<FadeOut>(controls.gameObject);
     }
 }

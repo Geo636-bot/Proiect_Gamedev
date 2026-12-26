@@ -4,77 +4,100 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 
-// left click attack, stronger with a spear in the inventory
-[RequireComponent(typeof(PlayerInventory))]
+// hits, tool swings and stone throws
+[RequireComponent(typeof(PlayerGear), typeof(PlayerModes))]
 public class PlayerAttack : MonoBehaviour
 {
-    private const string SpearPath = "Player/Spear"; // inside a Resources folder
-    private const string SlashPath = "Player/Slash";
+    private const string SlashPath = "Player/Slash"; // inside a Resources folder
 
-    [Header("Attack")]
-    [SerializeField] private int handDamage = 1;
-    [SerializeField] private int spearDamage = 2;
-    [SerializeField] private float handRange = 1.9f;
-    [SerializeField] private float spearRange = 2.6f;
+    [Header("Attack (hands, spear, claw spear, iron spear, hammer)")]
+    [SerializeField] private int[] damages = { 1, 2, 4, 6, 16 };
+    [SerializeField] private float[] ranges = { 1.9f, 2.6f, 3f, 3.3f, 3.9f };
+    [SerializeField] private float[] cooldowns = { 0.45f, 0.45f, 0.45f, 0.45f, 0.8f };
     [SerializeField, Range(10f, 360f)] private float arc = 130f;
-    [SerializeField] private float cooldown = 0.45f;
+    [SerializeField] private float clickMemory = 0.3f; // seconds an early click still counts
+    [SerializeField, Min(1)] private int torchBurns = 3; // burn ticks after a hit
+    [SerializeField] private float coreBonus = 0.35f; // extra damage per boss core
+    [SerializeField] private float edgeBonus = 0.2f; // extra damage per sharpening
+
+    [Header("Hammer")]
+    [SerializeField] private float shockThrow = 9f;
+    [SerializeField] private float shockStun = 0.4f;
+
+    [Header("Stones")]
+    [SerializeField, Min(1)] private int stoneDamage = 2; // plus one per weapon level
+    [SerializeField] private float minThrow = 4f; // closer only over a wall
+    [SerializeField] private float maxThrow = 11f;
+    [SerializeField] private float throwCooldown = 0.8f;
+    [SerializeField, Range(0f, 1f)] private float pointDistance = 0.12f; // part of the screen height
 
     [Header("Spear")]
     [SerializeField] private float thrustDistance = 0.7f;
     [SerializeField] private float thrustTime = 0.18f;
 
-    public bool HasSpear => inventory.GetCount(ResourceType.Spear) > 0;
-
     public event Action Swung;
-
-    private static readonly Collider[] Hits = new Collider[32];
+    public event Action Shocked; // hammer hits the ground
+    public event Action Threw;
 
     private PlayerInventory inventory;
+    private PlayerGear gear;
+    private PlayerModes modes;
     private PlayerMovement movement;
-    private Transform spear;
-    private Vector3 spearRestPosition;
+    private PlayerGatherer gatherer;
+    private Camera mainCamera;
     private SlashEffect slashPrefab;
     private float nextAttackTime;
+    private float clickEndTime;
+    private Coroutine thrustRoutine;
+    private Transform thrustWeapon;
+    private Vector3 thrustRest;
+
+    public int Damage => DamageWith(gear.WeaponLevel);
+
+    private bool HasHammer => gear.WeaponLevel == PlayerGear.HammerLevel;
+    private float Strength => 1f + coreBonus * gear.Cores + edgeBonus * gear.Edges;
 
     void Awake()
     {
         inventory = GetComponent<PlayerInventory>();
+        gear = GetComponent<PlayerGear>();
+        gatherer = GetComponent<PlayerGatherer>();
+        modes = GetComponent<PlayerModes>();
         movement = GetComponent<PlayerMovement>();
+        mainCamera = Camera.main;
         slashPrefab = Resources.Load<SlashEffect>(SlashPath);
-
-        GameObject spearPrefab = Resources.Load<GameObject>(SpearPath);
-        if (spearPrefab != null)
-        {
-            spear = Instantiate(spearPrefab, transform, false).transform;
-            spearRestPosition = spear.localPosition;
-            spear.gameObject.SetActive(false);
-        }
-    }
-
-    void OnEnable()
-    {
-        inventory.SlotsChanged += RefreshSpear;
-        RefreshSpear();
-    }
-
-    void OnDisable()
-    {
-        inventory.SlotsChanged -= RefreshSpear;
     }
 
     void Update()
     {
-        if (Time.timeScale <= 0f)
+        if (Time.timeScale <= 0f || modes.UsesMouse)
         {
             return;
         }
 
-        bool clicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !IsMouseOverUI();
+        bool overUI = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+        bool clicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !overUI;
         bool pressed = Gamepad.current != null && Gamepad.current.rightTrigger.wasPressedThisFrame;
         if (clicked || pressed)
         {
-            TryAttack();
+            clickEndTime = Time.time + clickMemory;
         }
+        if (Time.time < clickEndTime && TryAttack())
+        {
+            clickEndTime = 0f;
+        }
+    }
+
+    // level 0 is bare hands
+    public int DamageWith(int level)
+    {
+        // at least one per upgrade
+        return Mathf.Max(Mathf.RoundToInt(damages[level] * Strength), damages[level] + gear.Cores + gear.Edges);
+    }
+
+    public void ResetCooldown()
+    {
+        nextAttackTime = 0f;
     }
 
     public bool TryAttack()
@@ -83,64 +106,164 @@ public class PlayerAttack : MonoBehaviour
         {
             return false;
         }
-        nextAttackTime = Time.time + cooldown;
 
-        float range = HasSpear ? spearRange : handRange;
-        int count = Physics.OverlapSphereNonAlloc(transform.position, range + 1f, Hits);
-        Vector3 forward = AimDirection(count);
+        float range = ranges[gear.WeaponLevel];
+        Monster closest = FindClosest(range);
+        if (closest == null && TryThrow())
+        {
+            return true;
+        }
+        if (closest == null && gatherer.CanSwing)
+        {
+            return gatherer.TrySwing();
+        }
+        if (closest == null && gatherer.IsWorking)
+        {
+            return true; // tree just fell, click is used
+        }
 
+        gatherer.StopWorking();
+        nextAttackTime = Time.time + cooldowns[gear.WeaponLevel];
+        Vector3 forward = closest != null ? DirectionTo(closest) : transform.forward;
+        if (closest != null)
+        {
+            movement.Face(forward);
+        }
         Swung?.Invoke();
         ShowSwing(forward, range);
+        Hit(forward, range);
+        return true;
+    }
 
-        int damage = HasSpear ? spearDamage : handDamage;
-        for (int i = 0; i < count; i++)
+    private void Hit(Vector3 forward, float range)
+    {
+        int damage = Damage;
+        float width = HasHammer ? 360f : arc;
+        foreach (Monster monster in Monster.Alive.ToArray())
         {
-            if (!Hits[i].TryGetComponent(out Monster monster))
+            bool isReached = DistanceTo(monster) <= range && Vector3.Angle(forward, DirectionTo(monster)) <= width * 0.5f;
+            if (!isReached || IsStoppedByWall(monster, true))
             {
                 continue;
             }
-            Vector3 toMonster = FlatDirectionTo(Hits[i], out float distance);
-            if (distance <= range && Vector3.Angle(forward, toMonster) <= arc * 0.5f)
+            monster.TakeHit(damage, transform.position);
+            if (gear.HasTorch)
             {
-                monster.TakeHit(damage, transform.position);
+                monster.Ignite(torchBurns);
             }
+            if (HasHammer && !(monster is Boss) && !monster.IsElite)
+            {
+                monster.Throw(transform.position, shockThrow, shockStun);
+            }
+        }
+        if (HasHammer)
+        {
+            Shocked?.Invoke();
+        }
+    }
+
+    // stunned first, null if none
+    private Monster FindClosest(float range)
+    {
+        Monster best = null;
+        float bestDistance = range;
+        foreach (Monster monster in Monster.Alive)
+        {
+            float distance = DistanceTo(monster);
+            if (distance > range || IsStoppedByWall(monster, false))
+            {
+                continue;
+            }
+            if (monster.IsStunned)
+            {
+                distance -= range;
+            }
+            if (distance <= bestDistance)
+            {
+                bestDistance = distance;
+                best = monster;
+            }
+        }
+        return best;
+    }
+
+    // at the monster nearest the mouse
+    private bool TryThrow()
+    {
+        if (inventory.GetCount(ResourceType.Stone) <= 0)
+        {
+            return false;
+        }
+
+        bool usesMouse = Mouse.current != null
+            && (Gamepad.current == null || Mouse.current.lastUpdateTime >= Gamepad.current.lastUpdateTime);
+        Vector2 pointer = usesMouse
+            ? Mouse.current.position.ReadValue()
+            : (Vector2)mainCamera.WorldToScreenPoint(transform.position + transform.forward * minThrow);
+        Monster target = null;
+        float closest = float.MaxValue;
+        foreach (Monster monster in Monster.Alive)
+        {
+            float distance = DistanceTo(monster);
+            bool isTooClose = distance < minThrow && !IsStoppedByWall(monster, false);
+            if (distance > maxThrow || isTooClose || Darkness.Current.DepthAt(monster.transform.position) > 0.5f)
+            {
+                continue;
+            }
+            Vector2 point = mainCamera.WorldToScreenPoint(monster.transform.position + Vector3.up * 0.7f);
+            float pixels = (point - pointer).sqrMagnitude;
+            if (pixels < closest)
+            {
+                closest = pixels;
+                target = monster;
+            }
+        }
+        bool isPointed = closest < Mathf.Pow(Screen.height * pointDistance, 2f);
+        if (target == null || ((gatherer.CanSwing || gatherer.IsWorking) && !isPointed))
+        {
+            return false;
+        }
+
+        gatherer.StopWorking();
+        nextAttackTime = Time.time + throwCooldown;
+        inventory.Add(ResourceType.Stone, -1);
+        movement.Face(DirectionTo(target));
+        int damage = Mathf.RoundToInt((stoneDamage + gear.WeaponLevel) * Strength);
+        ThrownThing.Throw(ThrownThing.StonePath, transform.position + Vector3.up * 0.6f, target, damage, 0);
+        Threw?.Invoke();
+        return true;
+    }
+
+    // walls protect both sides
+    private bool IsStoppedByWall(Monster monster, bool scratches)
+    {
+        Vector3 chest = monster.transform.position + Vector3.up * 0.7f;
+        if (!Physics.Linecast(transform.position, chest, out RaycastHit hit, ~0, QueryTriggerInteraction.Ignore))
+        {
+            return false;
+        }
+        Structure wall = hit.collider.GetComponentInParent<Structure>();
+        if (wall == null)
+        {
+            return false;
+        }
+        if (scratches)
+        {
+            wall.Scratch(hit.point);
         }
         return true;
     }
 
-    // turns to the closest monster, or stays the way the player looks
-    private Vector3 AimDirection(int count)
+    private float DistanceTo(Monster monster)
     {
-        Vector3 direction = transform.forward;
-        float closest = float.MaxValue;
-        for (int i = 0; i < count; i++)
-        {
-            if (!Hits[i].TryGetComponent(out Monster _))
-            {
-                continue;
-            }
-            Vector3 toMonster = FlatDirectionTo(Hits[i], out float distance);
-            if (distance < closest)
-            {
-                closest = distance;
-                direction = toMonster;
-            }
-        }
-
-        if (closest < float.MaxValue && movement != null)
-        {
-            movement.Face(direction);
-        }
-        return direction;
+        Vector3 offset = monster.transform.position - transform.position;
+        offset.y = 0f;
+        return offset.magnitude - monster.BodyRadius;
     }
 
-    private Vector3 FlatDirectionTo(Collider other, out float distance)
+    private Vector3 DirectionTo(Monster monster)
     {
-        Vector3 closestPoint = other.ClosestPoint(transform.position) - transform.position;
-        closestPoint.y = 0f;
-        distance = closestPoint.magnitude;
-
-        Vector3 direction = other.transform.position - transform.position;
+        Vector3 direction = monster.transform.position - transform.position;
         direction.y = 0f;
         return direction.normalized;
     }
@@ -149,38 +272,51 @@ public class PlayerAttack : MonoBehaviour
     {
         if (slashPrefab != null)
         {
-            Instantiate(slashPrefab, transform.position, Quaternion.LookRotation(forward)).Play(range, arc);
+            Instantiate(slashPrefab, transform.position, Quaternion.LookRotation(forward)).Play(range, HasHammer ? 360f : arc);
         }
-        if (spear != null && spear.gameObject.activeSelf)
+        if (gear.Weapon != null)
         {
-            StopAllCoroutines();
-            StartCoroutine(Thrust());
+            // last swing may still be running
+            if (thrustRoutine != null)
+            {
+                StopCoroutine(thrustRoutine);
+                RestWeapon();
+            }
+            thrustWeapon = gear.Weapon;
+            thrustRest = thrustWeapon.localPosition;
+            thrustRoutine = StartCoroutine(HasHammer ? Smash() : Thrust());
         }
+    }
+
+    private void RestWeapon()
+    {
+        thrustWeapon.localPosition = thrustRest;
+        thrustWeapon.localRotation = Quaternion.identity;
+        thrustRoutine = null;
     }
 
     private IEnumerator Thrust()
     {
-        float elapsed = 0f;
-        while (elapsed < thrustTime)
+        for (float time = 0f; time < thrustTime; time += Time.deltaTime)
         {
-            elapsed += Time.deltaTime;
-            float push = Mathf.Sin(Mathf.Clamp01(elapsed / thrustTime) * Mathf.PI) * thrustDistance;
-            spear.localPosition = spearRestPosition + Vector3.forward * push;
+            float push = Mathf.Sin(Mathf.Clamp01(time / thrustTime) * Mathf.PI) * thrustDistance;
+            thrustWeapon.localPosition = thrustRest + Vector3.forward * push;
             yield return null;
         }
-        spear.localPosition = spearRestPosition;
+        RestWeapon();
     }
 
-    private void RefreshSpear()
+    // from above to the ground
+    private IEnumerator Smash()
     {
-        if (spear != null)
+        const float Duration = 0.3f;
+        for (float time = 0f; time < Duration; time += Time.deltaTime)
         {
-            spear.gameObject.SetActive(HasSpear);
+            float t = time / Duration;
+            float angle = t < 0.3f ? Mathf.Lerp(-70f, 60f, t / 0.3f) : Mathf.Lerp(60f, 0f, (t - 0.3f) / 0.7f);
+            thrustWeapon.localRotation = Quaternion.Euler(angle, 0f, 0f);
+            yield return null;
         }
-    }
-
-    private static bool IsMouseOverUI()
-    {
-        return EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+        RestWeapon();
     }
 }

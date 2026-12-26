@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// short arc shown when the player attacks
+// short arc for attacks and parries
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class SlashEffect : MonoBehaviour
 {

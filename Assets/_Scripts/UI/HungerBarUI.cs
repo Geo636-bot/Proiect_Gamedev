@@ -5,6 +5,7 @@ public class HungerBarUI : MonoBehaviour
 {
     [SerializeField] private StatBarUI bar;
     [SerializeField] private GameObject eatKey;
+    [SerializeField] private GameObject warmIcon; // hunger drops slower at a fire
 
     private PlayerHunger hunger;
     private PlayerInventory inventory;
@@ -14,6 +15,7 @@ public class HungerBarUI : MonoBehaviour
         hunger = targetHunger;
         inventory = targetInventory;
         hunger.Changed += OnHungerChanged;
+        hunger.NothingToEat += bar.Shake;
         inventory.Changed += OnInventoryChanged;
         OnHungerChanged(hunger.CurrentHunger, hunger.MaxHunger);
     }
@@ -23,10 +25,20 @@ public class HungerBarUI : MonoBehaviour
         if (hunger != null)
         {
             hunger.Changed -= OnHungerChanged;
+            hunger.NothingToEat -= bar.Shake;
         }
         if (inventory != null)
         {
             inventory.Changed -= OnInventoryChanged;
+        }
+    }
+
+    void Update()
+    {
+        bool isWarm = hunger != null && Campfire.IsNearLitCampfire(hunger.transform.position);
+        if (warmIcon.activeSelf != isWarm)
+        {
+            warmIcon.SetActive(isWarm);
         }
     }
 
@@ -38,14 +50,11 @@ public class HungerBarUI : MonoBehaviour
 
     private void OnInventoryChanged(ResourceType type, int count)
     {
-        if (type == ResourceType.Berries)
-        {
-            RefreshKey();
-        }
+        RefreshKey();
     }
 
     private void RefreshKey()
     {
-        eatKey.SetActive(hunger.NormalizedHunger < 0.75f && inventory.GetCount(ResourceType.Berries) > 0);
+        eatKey.SetActive(hunger.NormalizedHunger < 0.75f && hunger.HasFood);
     }
 }

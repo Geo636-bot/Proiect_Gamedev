@@ -1,7 +1,6 @@
 using UnityEngine;
 
-// player stamina on the HUD
-// only shows up when stamina is not full so it doesnt clutter the screen
+// stamina bar, hidden when full
 public class StaminaBarUI : MonoBehaviour
 {
     [SerializeField] private StatBarUI bar;

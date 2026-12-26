@@ -1,36 +1,49 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// hunger meter that drains over time and can be refilled by eating berries (R)
+// hunger that drains over time
 [RequireComponent(typeof(PlayerInventory))]
 public class PlayerHunger : MonoBehaviour
 {
     [Header("Hunger")]
     [SerializeField, Min(1f)] private float maxHunger = 100f;
-    [SerializeField, Min(0f)] private float drainPerSecond = 1.2f;
+    [SerializeField, Min(0f)] private float drainPerSecond = 0.45f;
     [SerializeField, Min(1f)] private float sprintDrainMultiplier = 1.5f;
     [SerializeField, Range(0.1f, 1f)] private float campfireDrainMultiplier = 0.5f;
 
+    [Header("Low hunger")]
+    [SerializeField, Range(0f, 1f)] private float lowThreshold = 0.3f;
+    [SerializeField] private float growlInterval = 12f;
+    [SerializeField, Min(0f)] private float starvingDamagePerSecond = 4f; // health lost at zero hunger
+
     [Header("Eating")]
-    [SerializeField, Min(1f)] private float berryRestoreAmount = 25f;
-    [SerializeField, Min(0f)] private float eatCooldown = 0.35f;
+    [SerializeField, Min(0f)] private float eatCooldown = 1f;
+    [SerializeField, Range(0f, 1f)] private float hurtBelow = 0.75f; // below this health, healing food first
 
     public float CurrentHunger { get; private set; }
     public float MaxHunger => maxHunger;
     public float NormalizedHunger => maxHunger > 0f ? CurrentHunger / maxHunger : 0f;
-    public bool IsStarved { get; private set; }
+    public bool IsLow => NormalizedHunger <= lowThreshold;
+    public bool IsStarving => CurrentHunger <= 0f;
+    public bool WouldHeal => IsHurt && FindFood().Exists(food => food.HealthRestore > 0f);
+    public bool HasFood => FindFood().Count > 0;
+
+    private bool IsHurt => health != null && health.Current < health.Max * hurtBelow;
 
     public event Action<float, float> Changed;
     public event Action<float> Ate;
-    public event Action Starved;
-    public event Action HungerDroppedBelowQuarter;   // fired once when hunger falls below 25%
+    public event Action StomachGrowled; // repeats while hunger is low
+    public event Action NothingToEat;
 
     private PlayerInventory inventory;
     private PlayerMovement movement;
+    private PlayerHealth health;
     private float nextEatTime;
     private float lastNotifiedHunger;
-    private bool lowHungerNotified;
+    private float nextGrowlTime;
+    private readonly List<ItemData> foods = new List<ItemData>();
 
     void Awake()
     {
@@ -42,12 +55,13 @@ public class PlayerHunger : MonoBehaviour
 
     void Start()
     {
+        health = GetComponent<PlayerHealth>();
         Changed?.Invoke(CurrentHunger, maxHunger);
     }
 
     void Update()
     {
-        if (IsStarved || Time.timeScale <= 0f)
+        if (Time.timeScale <= 0f || (health != null && health.IsDead))
         {
             return;
         }
@@ -56,35 +70,72 @@ public class PlayerHunger : MonoBehaviour
         HandleEatInput();
     }
 
-    // consumes one berry from inventory if the player is hungry
-    public bool TryEatBerry()
+    // from a saved game
+    public void Load(float value)
     {
-        if (IsStarved || Time.time < nextEatTime)
+        CurrentHunger = Mathf.Clamp(value, 0f, maxHunger);
+        NotifyChanged();
+    }
+
+    // healing food first when hurt
+    public bool TryEatAny()
+    {
+        int order = IsHurt ? -1 : 1;
+        FindFood().Sort((a, b) => order * a.HealthRestore.CompareTo(b.HealthRestore));
+        foreach (ItemData food in foods.ToArray())
+        {
+            if (TryEat(food.Type))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private List<ItemData> FindFood()
+    {
+        foods.Clear();
+        for (int i = 0; i < PlayerInventory.SlotCount; i++)
+        {
+            ItemStack slot = inventory.GetSlot(i);
+            if (!slot.IsEmpty && slot.Item.IsEdible)
+            {
+                foods.Add(slot.Item);
+            }
+        }
+        return foods;
+    }
+
+    public bool TryEat(ResourceType type)
+    {
+        ItemData food = inventory.GetItem(type);
+        bool isDead = health != null && health.IsDead;
+        if (isDead || Time.time < nextEatTime || food == null || !food.IsEdible || inventory.GetCount(type) <= 0)
         {
             return false;
         }
 
-        if (inventory == null || inventory.GetCount(ResourceType.Berries) <= 0)
+        bool fillsHunger = food.HungerRestore > 0f && CurrentHunger < maxHunger - 0.01f;
+        bool heals = food.HealthRestore > 0f && health != null && health.Current < health.Max;
+        if (!fillsHunger && !heals)
         {
             return false;
         }
 
-        if (CurrentHunger >= maxHunger - 0.01f)
-        {
-            return false;
-        }
-
-        inventory.Add(ResourceType.Berries, -1);
+        inventory.Add(type, -1);
         nextEatTime = Time.time + eatCooldown;
-
-        float restored = Restore(berryRestoreAmount);
+        float restored = Restore(food.HungerRestore);
+        if (health != null)
+        {
+            health.Heal(food.HealthRestore);
+        }
         Ate?.Invoke(restored);
         return true;
     }
 
     public float Restore(float amount)
     {
-        if (IsStarved || amount <= 0f)
+        if (amount <= 0f)
         {
             return 0f;
         }
@@ -96,11 +147,6 @@ public class PlayerHunger : MonoBehaviour
         if (gained > 0f)
         {
             NotifyChanged();
-            // allow the growl to fire again next time hunger drops below the threshold
-            if (CurrentHunger >= maxHunger * 0.25f)
-            {
-                lowHungerNotified = false;
-            }
         }
         return gained;
     }
@@ -124,25 +170,32 @@ public class PlayerHunger : MonoBehaviour
 
         CurrentHunger = Mathf.Max(0f, CurrentHunger - rate * Time.deltaTime);
 
-        // stomach growl once when hunger drops below 25%
-        if (!lowHungerNotified && !IsStarved && CurrentHunger < maxHunger * 0.25f)
+        if (IsStarving && health != null)
         {
-            lowHungerNotified = true;
-            HungerDroppedBelowQuarter?.Invoke();
+            health.Drain(starvingDamagePerSecond * Time.deltaTime, DeathCause.Hunger);
         }
+        Growl();
 
-        if (CurrentHunger <= 0f)
+        // avoid UI updates every frame
+        bool hitZero = IsStarving && lastNotifiedHunger > 0f;
+        if (hitZero || Mathf.Abs(CurrentHunger - lastNotifiedHunger) >= 0.25f)
         {
-            IsStarved = true;
             NotifyChanged();
-            Starved?.Invoke();
+        }
+    }
+
+    private void Growl()
+    {
+        if (!IsLow)
+        {
+            nextGrowlTime = 0f;
             return;
         }
 
-        // avoid firing UI updates every single micro-frame
-        if (Mathf.Abs(CurrentHunger - lastNotifiedHunger) >= 0.25f)
+        if (Time.time >= nextGrowlTime)
         {
-            NotifyChanged();
+            nextGrowlTime = Time.time + (IsStarving ? growlInterval * 0.5f : growlInterval);
+            StomachGrowled?.Invoke();
         }
     }
 
@@ -154,7 +207,10 @@ public class PlayerHunger : MonoBehaviour
 
         if (eatPressed)
         {
-            TryEatBerry();
+            if (!TryEatAny() && !HasFood)
+            {
+                NothingToEat?.Invoke();
+            }
         }
     }
 

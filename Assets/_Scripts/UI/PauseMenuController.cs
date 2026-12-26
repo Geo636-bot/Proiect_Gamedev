@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -5,116 +7,103 @@ using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// handles Esc pause menu and the screen at the end of a run
+// pause menu and end screen
 public class PauseMenuController : MonoBehaviour
 {
+    private const string ResourcePath = "UI/PauseMenu"; // inside a Resources folder
     private const string MainMenuScene = "MainMenu";
-    private const float ButtonStep = 70f; // vertical distance between two buttons
 
-    [Header("References")]
-    [SerializeField] private SurvivalGoal goal;
-
-    [Header("UI panels (optional - auto-built if empty)")]
+    [Header("Pause")]
     [SerializeField] private GameObject pauseOverlay;
-    [SerializeField] private GameObject gameOverOverlay;
-    [SerializeField] private TMP_Text gameOverTitle;
+    [SerializeField] private Button resumeButton;
+    [SerializeField] private Button settingsButton;
+    [SerializeField] private Button restartButton;
+    [SerializeField] private Button menuButton;
+    [SerializeField] private Button quitButton;
+
+    [Header("End of a run")]
+    [SerializeField] private CanvasGroup endOverlay;
+    [SerializeField] private TMP_Text endTitle;
     [SerializeField] private TMP_Text resultText;
+    [SerializeField] private Button againButton;
+    [SerializeField] private Button endMenuButton;
+    [SerializeField] private Button endQuitButton;
+    [SerializeField] private float endDelay = 1f;
+    [SerializeField] private float endFade = 0.5f;
 
     public bool IsPaused { get; private set; }
     public bool IsGameOver { get; private set; }
+    public bool ShowsPauseCard => IsPaused && pauseOverlay.activeSelf;
 
-    private PlayerMovement playerMovement;
-    private PlayerGatherer playerGatherer;
+    private SurvivalGoal goal;
     private CameraFollow cameraFollow;
-    private CampfireCrafter campfireCrafter;
-    private PlayerAttack playerAttack;
-    private SpearCrafter spearCrafter;
-    private SettingsPanel settingsPanel; // created the first time Settings is pressed
-    private InventoryUI inventoryUI;
-    private bool subscribed;
+    private PlayerModes modes;
+    private Behaviour[] gameplay; // switched off while paused
+    private SettingsPanel settingsPanel; // created on first use
+    private Button askedButton;
+    private float askedTime;
 
-    public void Initialize(SurvivalGoal targetGoal)
+    public static PauseMenuController CreateFromResources(Transform parent)
     {
-        Unsubscribe();
+        return Instantiate(Resources.Load<PauseMenuController>(ResourcePath), parent, false);
+    }
+
+    public void Initialize(SurvivalGoal targetGoal, GameObject player)
+    {
         goal = targetGoal;
-        CacheGameplayScripts();
-        EnsureUI();
-        Subscribe();
-    }
-
-    void Start()
-    {
-        if (goal == null)
+        goal.Ended += OnRunEnded;
+        cameraFollow = FindAnyObjectByType<CameraFollow>();
+        modes = player.GetComponent<PlayerModes>();
+        gameplay = new Behaviour[]
         {
-            goal = FindAnyObjectByType<SurvivalGoal>();
-        }
-
-        CacheGameplayScripts();
-        EnsureUI();
-        Subscribe();
-
-        SetOverlayActive(pauseOverlay, false);
-        SetOverlayActive(gameOverOverlay, false);
+            cameraFollow, modes, player.GetComponent<PlayerMovement>(), player.GetComponent<PlayerGatherer>(),
+            player.GetComponent<PlayerCrafting>(), player.GetComponent<PlayerAttack>(), player.GetComponent<PlayerParry>()
+        };
     }
 
-    void OnEnable()
+    void Awake()
     {
-        if (goal != null)
-        {
-            Subscribe();
-        }
-    }
-
-    void OnDisable()
-    {
-        Unsubscribe();
+        resumeButton.onClick.AddListener(ResumeGame);
+        settingsButton.onClick.AddListener(OpenSettings);
+        restartButton.onClick.AddListener(() => AskFirst(restartButton, RestartGame));
+        menuButton.onClick.AddListener(() => AskFirst(menuButton, GoToMainMenu));
+        quitButton.onClick.AddListener(() => AskFirst(quitButton, QuitGame));
+        againButton.onClick.AddListener(RestartGame);
+        endMenuButton.onClick.AddListener(GoToMainMenu);
+        endQuitButton.onClick.AddListener(QuitGame);
+        pauseOverlay.SetActive(false);
+        endOverlay.gameObject.SetActive(false);
     }
 
     void OnDestroy()
     {
-        if (IsPaused || IsGameOver)
+        if (goal != null)
         {
-            Time.timeScale = 1f;
+            goal.Ended -= OnRunEnded;
         }
+        Time.timeScale = 1f;
     }
 
     void Update()
     {
-        if (IsGameOver)
+        bool pressed = (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            || (Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame)
+            || (Gamepad.current != null && IsPaused && Gamepad.current.buttonEast.wasPressedThisFrame);
+        if (!pressed || IsGameOver)
         {
             return;
         }
 
-        bool pausePressed =
-            (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) ||
-            (Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame);
-
-        if (pausePressed)
+        // closes open panels before pausing
+        if (modes.Current != PlayerMode.None)
         {
-            // Esc first closes the inventory or the settings, then the pause menu
-            if (inventoryUI != null && inventoryUI.IsOpen)
-            {
-                inventoryUI.Close();
-            }
-            else if (settingsPanel != null && settingsPanel.IsOpen)
-            {
-                settingsPanel.Close();
-            }
-            else
-            {
-                TogglePause();
-            }
+            modes.Close();
         }
-    }
-
-    public void TogglePause()
-    {
-        if (IsGameOver)
+        else if (settingsPanel != null && settingsPanel.IsOpen)
         {
-            return;
+            settingsPanel.Close();
         }
-
-        if (IsPaused)
+        else if (IsPaused)
         {
             ResumeGame();
         }
@@ -124,95 +113,54 @@ public class PauseMenuController : MonoBehaviour
         }
     }
 
-    public void PauseGame()
+    private void PauseGame()
     {
-        if (IsPaused || IsGameOver)
-        {
-            return;
-        }
-
         IsPaused = true;
         Time.timeScale = 0f;
         SetGameplayEnabled(false);
-
-        if (pauseOverlay != null)
-        {
-            pauseOverlay.transform.SetAsLastSibling();
-            pauseOverlay.SetActive(true);
-            SelectFirstButton(pauseOverlay);
-        }
+        ShowPauseCard();
     }
 
-    public void ResumeGame()
+    private void ResumeGame()
     {
-        if (!IsPaused || IsGameOver)
-        {
-            return;
-        }
-
         IsPaused = false;
         Time.timeScale = 1f;
         SetGameplayEnabled(true);
-        SetOverlayActive(pauseOverlay, false);
+        pauseOverlay.SetActive(false);
     }
 
-    public void RestartGame()
+    private void ShowPauseCard()
     {
-        IsPaused = false;
-        IsGameOver = false;
-        Time.timeScale = 1f;
-        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        transform.SetAsLastSibling();
+        pauseOverlay.SetActive(true);
+        Select(resumeButton);
     }
 
-    public void OpenSettings()
+    private void OpenSettings()
     {
-        if (!IsPaused || pauseOverlay == null)
-        {
-            return;
-        }
-
         if (settingsPanel == null)
         {
-            settingsPanel = SettingsPanel.CreateFromResources(pauseOverlay.transform.parent);
-            if (settingsPanel == null)
-            {
-                return;
-            }
-            settingsPanel.Closed += OnSettingsClosed;
+            settingsPanel = SettingsPanel.CreateFromResources(transform);
+            settingsPanel.Closed += ShowPauseCard;
         }
-
         pauseOverlay.SetActive(false);
         settingsPanel.Open();
     }
 
-    // back to the pause card when Back (or Esc) closes the settings
-    private void OnSettingsClosed()
+    private void RestartGame()
     {
-        if (IsPaused && pauseOverlay != null)
-        {
-            pauseOverlay.SetActive(true);
-            pauseOverlay.transform.SetAsLastSibling();
-            SelectFirstButton(pauseOverlay);
-        }
+        RunSave.Delete();
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
-    public void GoToMainMenu()
+    private void GoToMainMenu()
     {
-        IsPaused = false;
-        IsGameOver = false;
-        Time.timeScale = 1f;
+        RunSaver.Current.TrySave();
         SceneManager.LoadScene(MainMenuScene);
     }
 
-    // the button only shows up if the MainMenu scene is in the Build Profiles scene list
-    private static bool HasMainMenu()
+    private void QuitGame()
     {
-        return Application.CanStreamedLevelBeLoaded(MainMenuScene);
-    }
-
-    public void QuitGame()
-    {
-        Time.timeScale = 1f;
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else
@@ -220,337 +168,78 @@ public class PauseMenuController : MonoBehaviour
 #endif
     }
 
-    private void OnRunEnded(bool won)
+    // first press only asks
+    private void AskFirst(Button button, Action action)
     {
-        if (IsGameOver)
+        if (askedButton == null)
         {
-            return;
+            StartCoroutine(Ask(button));
         }
+        // ignores a fast second click
+        else if (askedButton == button && Time.unscaledTime - askedTime > 0.5f)
+        {
+            action();
+        }
+    }
 
+    private IEnumerator Ask(Button button)
+    {
+        TMP_Text label = button.GetComponentInChildren<TMP_Text>();
+        string text = label.text;
+        askedButton = button;
+        askedTime = Time.unscaledTime;
+        label.text = "Sure?";
+        yield return new WaitForSecondsRealtime(2f);
+        label.text = text;
+        askedButton = null;
+    }
+
+    private void OnRunEnded(DeathCause cause)
+    {
         IsGameOver = true;
         IsPaused = false;
-        Time.timeScale = 0f;
         SetGameplayEnabled(false);
+        cameraFollow.enabled = true; // still shakes from the last hit
+        cameraFollow.StopShowing();
 
-        SetOverlayActive(pauseOverlay, false);
+        endTitle.text = cause == DeathCause.Hunger ? "You Starved"
+            : cause == DeathCause.Darkness ? "Lost in the Dark" : "You Died";
+        string best = goal.IsNewBest ? $"<color=#FFBD48>New best {goal.BestNights}</color>" : $"Best {goal.BestNights}";
+        resultText.text = $"Nights {goal.NightsSurvived}\n{best}";
+        StartCoroutine(ShowEndScreen());
+    }
 
-        if (gameOverTitle != null)
+    // delayed to avoid accidental clicks
+    private IEnumerator ShowEndScreen()
+    {
+        yield return new WaitForSecondsRealtime(endDelay);
+        Time.timeScale = 0f;
+
+        transform.SetAsLastSibling();
+        endOverlay.gameObject.SetActive(true);
+        endOverlay.interactable = false;
+        for (float time = 0f; time < endFade; time += Time.unscaledDeltaTime)
         {
-            gameOverTitle.text = won ? "You Survived" : "Game Over";
-            gameOverTitle.color = won ? new Color(1f, 0.78f, 0.34f, 1f) : new Color(0.95f, 0.34f, 0.30f, 1f);
+            endOverlay.alpha = time / endFade;
+            yield return null;
         }
-        if (resultText != null)
-        {
-            resultText.text = $"Nights {goal.NightsSurvived} / {goal.TargetNights}\nBest {goal.BestNights}";
-        }
+        endOverlay.alpha = 1f;
+        yield return new WaitForSecondsRealtime(0.25f);
+        endOverlay.interactable = true;
+        Select(againButton);
+    }
 
-        if (gameOverOverlay != null)
+    private void SetGameplayEnabled(bool isEnabled)
+    {
+        foreach (Behaviour script in gameplay)
         {
-            gameOverOverlay.transform.SetAsLastSibling();
-            gameOverOverlay.SetActive(true);
-            SelectFirstButton(gameOverOverlay);
+            script.enabled = isEnabled;
         }
     }
 
-    private void CacheGameplayScripts()
+    // for arrow keys and gamepad
+    private static void Select(Button button)
     {
-        if (playerMovement == null)
-        {
-            playerMovement = FindAnyObjectByType<PlayerMovement>();
-        }
-        if (playerGatherer == null)
-        {
-            playerGatherer = FindAnyObjectByType<PlayerGatherer>();
-        }
-        if (cameraFollow == null)
-        {
-            cameraFollow = FindAnyObjectByType<CameraFollow>();
-        }
-        if (campfireCrafter == null)
-        {
-            campfireCrafter = FindAnyObjectByType<CampfireCrafter>();
-        }
-        if (playerAttack == null)
-        {
-            playerAttack = FindAnyObjectByType<PlayerAttack>();
-        }
-        if (spearCrafter == null)
-        {
-            spearCrafter = FindAnyObjectByType<SpearCrafter>();
-        }
-        if (inventoryUI == null)
-        {
-            inventoryUI = FindAnyObjectByType<InventoryUI>();
-        }
-    }
-
-    private void SetGameplayEnabled(bool enabledState)
-    {
-        if (playerMovement != null)
-        {
-            playerMovement.enabled = enabledState;
-        }
-        if (playerGatherer != null)
-        {
-            playerGatherer.enabled = enabledState;
-        }
-        if (cameraFollow != null)
-        {
-            cameraFollow.enabled = enabledState;
-        }
-        if (campfireCrafter != null)
-        {
-            campfireCrafter.enabled = enabledState;
-        }
-        if (playerAttack != null)
-        {
-            playerAttack.enabled = enabledState;
-        }
-        if (spearCrafter != null)
-        {
-            spearCrafter.enabled = enabledState;
-        }
-    }
-
-    private void Subscribe()
-    {
-        if (subscribed || goal == null)
-        {
-            return;
-        }
-
-        goal.Ended += OnRunEnded;
-        subscribed = true;
-    }
-
-    private void Unsubscribe()
-    {
-        if (!subscribed || goal == null)
-        {
-            return;
-        }
-
-        goal.Ended -= OnRunEnded;
-        subscribed = false;
-    }
-
-    // so the menu also works with arrows / gamepad
-    private static void SelectFirstButton(GameObject overlay)
-    {
-        Button button = overlay.GetComponentInChildren<Button>();
-        if (button != null && EventSystem.current != null)
-        {
-            EventSystem.current.SetSelectedGameObject(button.gameObject);
-        }
-    }
-
-    private static void SetOverlayActive(GameObject overlay, bool active)
-    {
-        if (overlay != null)
-        {
-            overlay.SetActive(active);
-        }
-    }
-
-    private void EnsureUI()
-    {
-        if (pauseOverlay != null && gameOverOverlay != null)
-        {
-            return;
-        }
-
-        Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null)
-        {
-            canvas = FindAnyObjectByType<Canvas>();
-        }
-        if (canvas == null)
-        {
-            return;
-        }
-
-        TMP_FontAsset font = FindSharedFont(canvas);
-
-        if (pauseOverlay == null)
-        {
-            pauseOverlay = BuildPauseOverlay(canvas.transform, font);
-            pauseOverlay.SetActive(false);
-        }
-
-        if (gameOverOverlay == null)
-        {
-            gameOverOverlay = BuildGameOverOverlay(canvas.transform, font);
-            gameOverOverlay.SetActive(false);
-        }
-    }
-
-    private GameObject BuildPauseOverlay(Transform canvasTransform, TMP_FontAsset font)
-    {
-        GameObject backdrop = CreateBackdrop("PauseOverlay", canvasTransform);
-        // Settings and Main Menu only show up if their prefab / scene exist in this branch
-        bool hasSettings = SettingsPanel.ExistsInResources();
-        bool hasMainMenu = HasMainMenu();
-        float extra = ((hasSettings ? 1 : 0) + (hasMainMenu ? 1 : 0)) * ButtonStep;
-        RectTransform card = CreateCard("PauseCard", backdrop.transform, new Vector2(440f, 388f + extra));
-
-        CreateLabel("Title", card, font, "Paused", 42f, FontStyles.Bold, new Vector2(0f, -30f), new Vector2(360f, 54f), Color.white);
-
-        float y = -112f;
-        CreateButton("ResumeButton", card, font, "Resume", new Vector2(0f, y), new Color(0.24f, 0.56f, 0.32f, 1f), ResumeGame);
-        y -= ButtonStep;
-        if (hasSettings)
-        {
-            CreateButton("SettingsButton", card, font, "Settings", new Vector2(0f, y), new Color(0.25f, 0.30f, 0.38f, 1f), OpenSettings);
-            y -= ButtonStep;
-        }
-        CreateButton("RestartButton", card, font, "Restart", new Vector2(0f, y), new Color(0.25f, 0.30f, 0.38f, 1f), RestartGame);
-        y -= ButtonStep;
-        if (hasMainMenu)
-        {
-            CreateButton("MainMenuButton", card, font, "Main Menu", new Vector2(0f, y), new Color(0.30f, 0.36f, 0.46f, 1f), GoToMainMenu);
-            y -= ButtonStep;
-        }
-        CreateButton("QuitButton", card, font, "Quit", new Vector2(0f, y), new Color(0.55f, 0.22f, 0.22f, 1f), QuitGame);
-
-        CreateLabel("ControlsFooter", card, font, "WASD Move | LMB Attack | F Gather | R Eat", 16f, FontStyles.Normal,
-            new Vector2(0f, y - 82f), new Vector2(400f, 30f), new Color(0.8f, 0.8f, 0.8f, 0.9f));
-
-        return backdrop;
-    }
-
-    private GameObject BuildGameOverOverlay(Transform canvasTransform, TMP_FontAsset font)
-    {
-        GameObject backdrop = CreateBackdrop("GameOverOverlay", canvasTransform);
-        bool hasMainMenu = HasMainMenu();
-        float extra = hasMainMenu ? ButtonStep : 0f;
-        RectTransform card = CreateCard("GameOverCard", backdrop.transform, new Vector2(420f, 340f + extra));
-
-        gameOverTitle = CreateLabel("Title", card, font, "Game Over", 42f, FontStyles.Bold, new Vector2(0f, -34f), new Vector2(360f, 54f),
-            new Color(0.95f, 0.34f, 0.30f, 1f));
-
-        resultText = CreateLabel("ResultText", card, font, string.Empty, 24f, FontStyles.Normal,
-            new Vector2(0f, -104f), new Vector2(360f, 64f), new Color(0.92f, 0.92f, 0.92f, 1f));
-
-        CreateButton("RestartButton", card, font, "Try Again", new Vector2(0f, -192f), new Color(0.24f, 0.56f, 0.32f, 1f), RestartGame);
-        if (hasMainMenu)
-        {
-            CreateButton("MainMenuButton", card, font, "Main Menu", new Vector2(0f, -264f), new Color(0.30f, 0.36f, 0.46f, 1f), GoToMainMenu);
-        }
-        CreateButton("QuitButton", card, font, "Quit", new Vector2(0f, -264f - extra), new Color(0.55f, 0.22f, 0.22f, 1f), QuitGame);
-
-        return backdrop;
-    }
-
-    private static GameObject CreateBackdrop(string name, Transform parent)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image));
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = Vector2.zero;
-        rect.offsetMax = Vector2.zero;
-
-        Image img = obj.GetComponent<Image>();
-        img.color = new Color(0f, 0f, 0f, 0.58f);
-        img.raycastTarget = true;
-        return obj;
-    }
-
-    private static RectTransform CreateCard(string name, Transform parent, Vector2 size)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image));
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 0.5f);
-        rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.pivot = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = size;
-
-        Image img = obj.GetComponent<Image>();
-        img.color = new Color(0.10f, 0.11f, 0.14f, 0.95f);
-        return rect;
-    }
-
-    private static TMP_Text CreateLabel(string name, Transform parent, TMP_FontAsset font, string text,
-        float fontSize, FontStyles style, Vector2 anchoredPos, Vector2 size, Color color)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 1f);
-        rect.anchorMax = new Vector2(0.5f, 1f);
-        rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = anchoredPos;
-        rect.sizeDelta = size;
-
-        TextMeshProUGUI tmp = obj.GetComponent<TextMeshProUGUI>();
-        if (font != null)
-        {
-            tmp.font = font;
-        }
-        tmp.text = text;
-        tmp.fontSize = fontSize;
-        tmp.fontStyle = style;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.color = color;
-        tmp.raycastTarget = false;
-        return tmp;
-    }
-
-    private static void CreateButton(string name, Transform parent, TMP_FontAsset font, string label,
-        Vector2 anchoredPos, Color baseColor, UnityEngine.Events.UnityAction onClick)
-    {
-        GameObject obj = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-        obj.transform.SetParent(parent, false);
-
-        RectTransform rect = obj.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 1f);
-        rect.anchorMax = new Vector2(0.5f, 1f);
-        rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = anchoredPos;
-        rect.sizeDelta = new Vector2(280f, 54f);
-
-        Image img = obj.GetComponent<Image>();
-        img.color = Color.white;
-
-        Button btn = obj.GetComponent<Button>();
-        ColorBlock colors = btn.colors;
-        colors.normalColor = baseColor;
-        colors.highlightedColor = Color.Lerp(baseColor, Color.white, 0.18f);
-        colors.pressedColor = Color.Lerp(baseColor, Color.black, 0.2f);
-        colors.selectedColor = colors.highlightedColor;
-        btn.colors = colors;
-        btn.targetGraphic = img;
-        btn.onClick.AddListener(onClick);
-
-        GameObject textObj = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
-        textObj.transform.SetParent(obj.transform, false);
-        RectTransform textRect = textObj.GetComponent<RectTransform>();
-        textRect.anchorMin = Vector2.zero;
-        textRect.anchorMax = Vector2.one;
-        textRect.offsetMin = Vector2.zero;
-        textRect.offsetMax = Vector2.zero;
-
-        TextMeshProUGUI tmp = textObj.GetComponent<TextMeshProUGUI>();
-        if (font != null)
-        {
-            tmp.font = font;
-        }
-        tmp.text = label;
-        tmp.fontSize = 26f;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.color = Color.white;
-        tmp.raycastTarget = false;
-    }
-
-    private static TMP_FontAsset FindSharedFont(Canvas canvas)
-    {
-        TMP_Text existing = canvas.GetComponentInChildren<TMP_Text>(true);
-        return existing != null ? existing.font : null;
+        EventSystem.current.SetSelectedGameObject(button.gameObject);
     }
 }

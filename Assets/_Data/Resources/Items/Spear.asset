@@ -14,6 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   resourceType: 3
   displayName: Spear
-  description: Sharp.
+  description: Better than your hands.
   icon: {fileID: 21300000, guid: d46adbb04b9026d40b9ab6ad45e5bb6b, type: 3}
   maxStack: 1

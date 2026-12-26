@@ -1,37 +1,87 @@
 using System.Collections;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// one recipe on the HUD: icon, key and cost
-public class CraftCardUI : MonoBehaviour
+// one card in the crafting row
+public class CraftCardUI : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private RectTransform content;
     [SerializeField] private Image background;
-    [SerializeField] private CanvasGroup group;
-    [SerializeField] private TMP_Text woodText;
-    [SerializeField] private TMP_Text stoneText;
-    [SerializeField] private GameObject stoneCost;
+    [SerializeField] private Image icon;
+    [SerializeField] private TMP_Text keyText;
+    [SerializeField] private CraftCostUI[] costs;
 
     [Header("Colors")]
-    [SerializeField] private Color normalColor = new Color(0f, 0f, 0f, 0.45f);
+    [SerializeField] private Color normalColor = new Color(0.04f, 0.05f, 0.07f, 0.68f);
+    [SerializeField] private Color readyColor = new Color(0.95f, 0.70f, 0.22f, 0.9f); // just became possible
     [SerializeField] private Color doneColor = new Color(0.20f, 0.45f, 0.24f, 0.75f);
     [SerializeField] private Color failColor = new Color(0.62f, 0.16f, 0.14f, 0.85f);
-    [SerializeField] private Color missingColor = new Color(0.95f, 0.42f, 0.36f, 1f);
 
+    public RecipeData Recipe { get; private set; }
+
+    private PlayerCrafting crafting;
     private Coroutine blinkRoutine;
+    private bool wasReady;
+    private bool isHovered;
 
-    public void Show(PlayerInventory inventory, int wood, int stone)
+    public void Setup(RecipeData recipe, PlayerCrafting playerCrafting)
     {
-        bool hasWood = inventory.GetCount(ResourceType.Wood) >= wood;
-        bool hasStone = inventory.GetCount(ResourceType.Stone) >= stone;
+        Recipe = recipe;
+        crafting = playerCrafting;
+        icon.sprite = recipe.Result.Icon;
+        for (int i = 0; i < costs.Length; i++)
+        {
+            costs[i].gameObject.SetActive(i < recipe.Costs.Length);
+        }
+    }
 
-        woodText.text = wood.ToString();
-        woodText.color = hasWood ? Color.white : missingColor;
-        stoneText.text = stone.ToString();
-        stoneText.color = hasStone ? Color.white : missingColor;
-        stoneCost.SetActive(stone > 0);
-        group.alpha = hasWood && hasStone ? 1f : 0.6f;
+    // index -1 hides the card
+    public void Refresh(PlayerInventory inventory, int index)
+    {
+        bool wasVisible = gameObject.activeSelf;
+        gameObject.SetActive(index >= 0);
+        if (index < 0)
+        {
+            wasReady = false;
+            return;
+        }
+
+        keyText.text = (index + 1).ToString();
+
+        for (int i = 0; i < Recipe.Costs.Length; i++)
+        {
+            RecipeData.Cost cost = Recipe.Costs[i];
+            costs[i].Show(cost.item.Icon, cost.amount, inventory.GetCount(cost.item.Type) >= cost.amount);
+        }
+        bool isReady = crafting.CanAfford(Recipe);
+        icon.color = new Color(1f, 1f, 1f, isReady ? 1f : 0.4f);
+        if (isReady && !wasReady && wasVisible)
+        {
+            Blink(readyColor, 0f);
+        }
+        wasReady = isReady;
+    }
+
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left)
+        {
+            crafting.TryCraft(Recipe);
+        }
+    }
+
+    public void OnPointerEnter(PointerEventData eventData)
+    {
+        isHovered = true;
+        InventoryUI.Current.ShowTooltip(Recipe.Result, (RectTransform)transform);
+    }
+
+    public void OnPointerExit(PointerEventData eventData)
+    {
+        isHovered = false;
+        InventoryUI.Current.HideTooltip();
     }
 
     public void PlayDone()
@@ -46,6 +96,12 @@ public class CraftCardUI : MonoBehaviour
 
     void OnDisable()
     {
+        // do not leave the tooltip open
+        if (isHovered && InventoryUI.Current != null)
+        {
+            InventoryUI.Current.HideTooltip();
+        }
+        isHovered = false;
         blinkRoutine = null;
         content.anchoredPosition = Vector2.zero;
         background.color = normalColor;

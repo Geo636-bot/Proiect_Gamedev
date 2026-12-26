@@ -3,20 +3,19 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// settings screen shared by the main menu and the pause menu
-// it is one prefab (_Prefabs/Resources/UI/SettingsPanel)
+// settings screen for both menus
 public class SettingsPanel : MonoBehaviour
 {
-    // path inside a Resources folder, used by the pause menu (it is built from code, so it has no Inspector references)
+    // inside a Resources folder
     public const string ResourcePath = "UI/SettingsPanel";
 
     [SerializeField] private Button backButton;
 
-    [Header("Settings")]
-    [SerializeField] private Slider masterSlider;
-    [SerializeField] private Slider musicSlider;
-    [SerializeField] private Slider effectsSlider;
-    [SerializeField] private Toggle fullscreenToggle;
+    [Header("Pages, in the same order")]
+    [SerializeField] private Button[] tabs;
+    [SerializeField] private GameObject[] pages;
+    [SerializeField] private Color tabColor = new Color(0.16f, 0.19f, 0.25f, 1f);
+    [SerializeField] private Color openTabColor = new Color(0.24f, 0.56f, 0.32f, 1f);
 
     public event Action Closed;
 
@@ -25,36 +24,39 @@ public class SettingsPanel : MonoBehaviour
     void Awake()
     {
         backButton.onClick.AddListener(Close);
-        masterSlider.onValueChanged.AddListener(SetMaster);
-        musicSlider.onValueChanged.AddListener(SetMusic);
-        effectsSlider.onValueChanged.AddListener(SetEffects);
-        fullscreenToggle.onValueChanged.AddListener(SetFullscreen);
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            int page = i;
+            tabs[i].onClick.AddListener(() => ShowPage(page));
+        }
+        ShowPage(0);
     }
 
     void OnDestroy()
     {
         backButton.onClick.RemoveListener(Close);
-        masterSlider.onValueChanged.RemoveListener(SetMaster);
-        musicSlider.onValueChanged.RemoveListener(SetMusic);
-        effectsSlider.onValueChanged.RemoveListener(SetEffects);
-        fullscreenToggle.onValueChanged.RemoveListener(SetFullscreen);
+        foreach (Button tab in tabs)
+        {
+            tab.onClick.RemoveAllListeners();
+        }
     }
 
-    void OnEnable()
+    private void ShowPage(int page)
     {
-        masterSlider.SetValueWithoutNotify(GameSettings.MasterVolume);
-        musicSlider.SetValueWithoutNotify(GameSettings.MusicVolume);
-        effectsSlider.SetValueWithoutNotify(GameSettings.EffectsVolume);
-        fullscreenToggle.SetIsOnWithoutNotify(Screen.fullScreen);
+        for (int i = 0; i < pages.Length; i++)
+        {
+            pages[i].SetActive(i == page);
+            tabs[i].image.color = i == page ? openTabColor : tabColor;
+        }
     }
 
     public void Open()
     {
         gameObject.SetActive(true);
-        transform.SetAsLastSibling(); // on top of the other UI
+        transform.SetAsLastSibling(); // above the other UI
         if (EventSystem.current != null)
         {
-            EventSystem.current.SetSelectedGameObject(masterSlider.gameObject);
+            EventSystem.current.SetSelectedGameObject(tabs[0].gameObject);
         }
     }
 
@@ -64,12 +66,12 @@ public class SettingsPanel : MonoBehaviour
         {
             return;
         }
-        PlayerPrefs.Save();
         gameObject.SetActive(false);
+        PlayerPrefs.Save();
         Closed?.Invoke();
     }
 
-    // makes a closed copy of the prefab under the given canvas (null if the prefab is missing)
+    // closed copy or null if missing
     public static SettingsPanel CreateFromResources(Transform parent)
     {
         SettingsPanel prefab = Resources.Load<SettingsPanel>(ResourcePath);
@@ -86,25 +88,5 @@ public class SettingsPanel : MonoBehaviour
     public static bool ExistsInResources()
     {
         return Resources.Load<SettingsPanel>(ResourcePath) != null;
-    }
-
-    private static void SetMaster(float value)
-    {
-        GameSettings.MasterVolume = value;
-    }
-
-    private static void SetMusic(float value)
-    {
-        GameSettings.MusicVolume = value;
-    }
-
-    private static void SetEffects(float value)
-    {
-        GameSettings.EffectsVolume = value;
-    }
-
-    private static void SetFullscreen(bool value)
-    {
-        Screen.fullScreenMode = value ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
     }
 }

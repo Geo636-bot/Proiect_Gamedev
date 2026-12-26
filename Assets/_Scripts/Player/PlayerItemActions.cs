@@ -1,11 +1,12 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
-// what you can do with the items: use them (keys 1-6 for the quick bar) or drop them on the ground
+// uses and drops items
 [RequireComponent(typeof(PlayerInventory))]
 public class PlayerItemActions : MonoBehaviour
 {
     private PlayerInventory inventory;
+    private PlayerModes modes;
     private PlayerHunger hunger;
     private PlayerControls controls;
 
@@ -13,6 +14,11 @@ public class PlayerItemActions : MonoBehaviour
     {
         inventory = GetComponent<PlayerInventory>();
         controls = new PlayerControls();
+    }
+
+    void Start()
+    {
+        modes = GetComponent<PlayerModes>();
     }
 
     void OnEnable()
@@ -32,7 +38,7 @@ public class PlayerItemActions : MonoBehaviour
         controls.Dispose();
     }
 
-    // returns false if nothing happened (empty slot, not edible, not hungry)
+    // false if nothing happened
     public bool Use(int slot)
     {
         ItemStack stack = inventory.GetSlot(slot);
@@ -41,14 +47,14 @@ public class PlayerItemActions : MonoBehaviour
             return false;
         }
 
-        // PlayerHunger is added at runtime, so it may not be there yet in Awake
+        // hunger may be missing in Awake
         if (hunger == null && !TryGetComponent(out hunger))
         {
             return false;
         }
 
         inventory.PreferredSlot = slot;
-        bool eaten = hunger.TryEatBerry();
+        bool eaten = hunger.TryEat(stack.Item.Type);
         inventory.PreferredSlot = -1;
         return eaten;
     }
@@ -67,11 +73,11 @@ public class PlayerItemActions : MonoBehaviour
         }
     }
 
-    // the bindings are in the same order as the slots (1 = first slot)
+    // bindings match the slot order
     private void OnQuickBar(InputAction.CallbackContext context)
     {
         int slot = context.action.GetBindingIndexForControl(context.control);
-        if (slot >= 0 && slot < PlayerInventory.QuickBarSize)
+        if (slot >= 0 && slot < PlayerInventory.QuickBarSize && !modes.UsesNumbers)
         {
             Use(slot);
         }

@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f7ed57fa78d1e0478c190c6278b678e, type: 3}
+  m_Name: Mushrooms
+  m_EditorClassIdentifier: Assembly-CSharp::AreaData
+  direction: 270
+  angle: 90
+  nearest: 34
+  furthest: 180
+  entries:
+  - prefab: {fileID: 5666501096100088916, guid: 9d8efd99a100881409d5d80f245668e6, type: 3}
+    count: 1
+    nearest: 135
+  - prefab: {fileID: 671879820872957187, guid: 9fe6e19df01179043a3e849cd8b59540, type: 3}
+    count: 5
+    nearest: 60
+  - prefab: {fileID: 3640159311545785351, guid: 7111f30b572e203438cc21632aa5a3d6, type: 3}
+    count: 85
+    nearest: 45
+  - prefab: {fileID: 772628257771449374, guid: f54a0069f438b83408af3a312cc87de2, type: 3}
+    count: 3
+    nearest: 90
+  - prefab: {fileID: 7200542352746278978, guid: 85c9d08dfb86d4849aad5d2226f7944a, type: 3}
+    count: 95
+    nearest: 0
+  - prefab: {fileID: 6152166097825007180, guid: 39ad5d6d612008840b7208b11a7a1a6a, type: 3}
+    count: 22
+    nearest: 0
+  - prefab: {fileID: 3523463025978250220, guid: 2d0f6e5c2950879428dfbfffe0c9b33a, type: 3}
+    count: 24
+    nearest: 0
+  landmark: {fileID: 5666501096100088916, guid: 9d8efd99a100881409d5d80f245668e6, type: 3}
+  landmarkPosition: {x: -126, y: 0, z: 1.5}

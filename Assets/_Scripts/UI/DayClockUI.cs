@@ -2,7 +2,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// top-center HUD badge showing the current day and clock
+// shows the day and the clock
 public class DayClockUI : MonoBehaviour
 {
     [Header("Data source")]
@@ -19,7 +19,7 @@ public class DayClockUI : MonoBehaviour
     [SerializeField] private Color duskColor = new Color(0.90f, 0.46f, 0.28f, 1f);
     [SerializeField] private Color nightColor = new Color(0.38f, 0.54f, 0.88f, 1f);
 
-    private int lastDisplayedMinute = -1;
+    private int lastDisplayedTime = -1;
     private int lastDisplayedDay = -1;
     private DayPhase lastDisplayedPhase;
     private bool initializedDisplay;
@@ -61,12 +61,17 @@ public class DayClockUI : MonoBehaviour
 
         if (progressFill != null)
         {
-            progressFill.anchorMax = new Vector2(Mathf.Clamp01(cycle.TimeOfDay), 1f);
+            // small steps avoid constant HUD rebuilds
+            float shown = Mathf.Floor(Mathf.Clamp01(cycle.Progress) * 220f) / 220f;
+            if (progressFill.anchorMax.x != shown)
+            {
+                progressFill.anchorMax = new Vector2(shown, 1f);
+            }
         }
 
-        int totalMinutes = Mathf.FloorToInt(cycle.TimeOfDay * 1440f);
+        int tenMinutes = Mathf.FloorToInt(cycle.TimeOfDay * 144f);
         bool textChanged = force || !initializedDisplay
-            || totalMinutes != lastDisplayedMinute
+            || tenMinutes != lastDisplayedTime
             || cycle.CurrentDay != lastDisplayedDay
             || cycle.CurrentPhase != lastDisplayedPhase;
 
@@ -76,13 +81,13 @@ public class DayClockUI : MonoBehaviour
         }
 
         initializedDisplay = true;
-        lastDisplayedMinute = totalMinutes;
+        lastDisplayedTime = tenMinutes;
         lastDisplayedDay = cycle.CurrentDay;
         lastDisplayedPhase = cycle.CurrentPhase;
 
         if (clockText != null)
         {
-            clockText.text = $"Day {cycle.CurrentDay}   {cycle.FormattedClock}";
+            clockText.text = $"{(cycle.IsNight ? "Night" : "Day")} {cycle.CurrentDay}   {cycle.FormattedClock}";
         }
 
         if (progressImage != null)
@@ -136,7 +141,7 @@ public class DayClockUI : MonoBehaviour
         panelRect.sizeDelta = new Vector2(220f, 50f);
 
         Image panelBg = panelObj.GetComponent<Image>();
-        panelBg.color = new Color(0f, 0f, 0f, 0.45f);
+        panelBg.color = new Color(0.04f, 0.05f, 0.07f, 0.68f);
         panelBg.raycastTarget = false;
 
         GameObject textObj = new GameObject("ClockText", typeof(RectTransform), typeof(TextMeshProUGUI));
@@ -158,7 +163,7 @@ public class DayClockUI : MonoBehaviour
         tmp.raycastTarget = false;
         clockText = tmp;
 
-        // thin progress bar along the bottom edge of the badge
+        // thin progress bar at the bottom
         GameObject trackObj = new GameObject("DayProgressTrack", typeof(RectTransform), typeof(Image));
         trackObj.transform.SetParent(panelRect, false);
         RectTransform trackRect = trackObj.GetComponent<RectTransform>();

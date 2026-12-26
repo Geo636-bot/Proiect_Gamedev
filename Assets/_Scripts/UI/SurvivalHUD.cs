@@ -1,7 +1,6 @@
 using UnityEngine;
 
-// bars, recipes and nights on the HUD
-// prefab: _Prefabs/Resources/UI/SurvivalHUD, added by SurvivalSystemsBootstrap
+// the survival part of the HUD
 public class SurvivalHUD : MonoBehaviour
 {
     private const string ResourcePath = "UI/SurvivalHUD"; // inside a Resources folder
@@ -10,8 +9,13 @@ public class SurvivalHUD : MonoBehaviour
     [SerializeField] private HungerBarUI hungerBar;
     [SerializeField] private StaminaBarUI staminaBar;
     [SerializeField] private CraftingUI crafting;
+    [SerializeField] private BuildBarUI building;
+    [SerializeField] private GearUI gear;
+    [SerializeField] private ModeButtonUI[] modeButtons;
     [SerializeField] private NightsUI nights;
     [SerializeField] private DamageOverlayUI damageOverlay;
+    [SerializeField] private HungerAlertUI hungerAlert;
+    [SerializeField] private FireArrowUI fireArrow;
 
     public static SurvivalHUD CreateFromResources(Transform parent)
     {
@@ -29,11 +33,22 @@ public class SurvivalHUD : MonoBehaviour
     {
         PlayerInventory inventory = player.GetComponent<PlayerInventory>();
         PlayerHealth health = player.GetComponent<PlayerHealth>();
-        healthBar.Initialize(health);
-        hungerBar.Initialize(player.GetComponent<PlayerHunger>(), inventory);
+        PlayerHunger hunger = player.GetComponent<PlayerHunger>();
+        PlayerModes modes = player.GetComponent<PlayerModes>();
+        PlayerCrafting playerCrafting = player.GetComponent<PlayerCrafting>();
+        healthBar.Initialize(health, hunger, inventory);
+        hungerBar.Initialize(hunger, inventory);
         staminaBar.Initialize(player.GetComponent<PlayerMovement>());
-        crafting.Initialize(inventory, player.GetComponent<CampfireCrafter>(), player.GetComponent<SpearCrafter>());
-        nights.Initialize(goal, cycle);
-        damageOverlay.Initialize(health);
+        crafting.Initialize(inventory, playerCrafting, modes);
+        building.Initialize(inventory, modes, player.GetComponent<BaseBuilder>());
+        gear.Initialize(inventory, playerCrafting, player.GetComponent<BossPowers>());
+        foreach (ModeButtonUI button in modeButtons)
+        {
+            button.Initialize(modes, playerCrafting);
+        }
+        nights.Initialize(goal, cycle, playerCrafting);
+        damageOverlay.Initialize(health, hunger);
+        hungerAlert.Initialize(hunger, goal);
+        fireArrow.Initialize(player.transform, cycle);
     }
 }

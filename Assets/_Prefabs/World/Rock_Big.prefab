@@ -69,8 +69,16 @@ PrefabInstance:
       value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 6432639604576500620, guid: 2d0f6e5c2950879428dfbfffe0c9b33a, type: 3}
+      propertyPath: isHeavy
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6432639604576500620, guid: 2d0f6e5c2950879428dfbfffe0c9b33a, type: 3}
       propertyPath: displayName
       value: Big Rock
+      objectReference: {fileID: 0}
+    - target: {fileID: 6432639604576500620, guid: 2d0f6e5c2950879428dfbfffe0c9b33a, type: 3}
+      propertyPath: needsPickaxe
+      value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

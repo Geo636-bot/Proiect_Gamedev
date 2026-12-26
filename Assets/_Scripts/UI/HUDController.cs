@@ -1,24 +1,26 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 
-// HUD: resources and the action near the player
+// shows the action near the player
 public class HUDController : MonoBehaviour
 {
     [Header("Data sources")]
     [SerializeField] private PlayerInventory inventory;
     [SerializeField] private PlayerGatherer gatherer;
 
-    [Header("Resources")]
-    [SerializeField] private TMP_Text woodText;
-    [SerializeField] private TMP_Text stoneText;
-    [SerializeField] private TMP_Text berriesText;
-
     [Header("Interact hint")]
     [SerializeField] private GameObject interactHint;
     [SerializeField] private TMP_Text interactHintText;
+    [SerializeField] private float noticeTime = 1.2f; // seconds a message stays
 
     private RectTransform hintRect;
     private Vector2 hintPosition;
+    private Vector2 hintOffset;
+    private Coroutine shakeRoutine;
+    private string notice; // null means no message
+    private float noticeEndTime;
+    private bool isBuilding; // a click builds
 
     void Awake()
     {
@@ -35,7 +37,11 @@ public class HUDController : MonoBehaviour
         if (gatherer != null)
         {
             gatherer.TargetChanged += OnTargetChanged;
+            gatherer.PlaceChanged += Refresh;
+            gatherer.Refused += OnRefused;
+            gatherer.TooTired += OnTooTired;
         }
+        PlayerParry.ShieldMissing += OnShieldMissing;
     }
 
     void OnDisable()
@@ -47,60 +53,128 @@ public class HUDController : MonoBehaviour
         if (gatherer != null)
         {
             gatherer.TargetChanged -= OnTargetChanged;
+            gatherer.PlaceChanged -= Refresh;
+            gatherer.Refused -= OnRefused;
+            gatherer.TooTired -= OnTooTired;
         }
+        PlayerParry.ShieldMissing -= OnShieldMissing;
+    }
+
+    void Update()
+    {
+        if (notice != null && Time.time >= noticeEndTime)
+        {
+            notice = null;
+            Refresh();
+        }
+    }
+
+    private void OnShieldMissing()
+    {
+        ShowNotice("Need shield");
+    }
+
+    private void OnTooTired()
+    {
+        ShowNotice("Too tired");
+    }
+
+    private void ShowNotice(string text)
+    {
+        notice = text;
+        noticeEndTime = Time.time + noticeTime;
+        Refresh();
+        OnRefused();
+    }
+
+    private void Refresh()
+    {
+        OnTargetChanged(gatherer != null ? gatherer.CurrentTarget : null);
     }
 
     void Start()
     {
-        foreach (ResourceType type in System.Enum.GetValues(typeof(ResourceType)))
-        {
-            UpdateCount(type, inventory != null ? inventory.GetCount(type) : 0);
-        }
-        OnTargetChanged(gatherer != null ? gatherer.CurrentTarget : null);
+        Refresh();
     }
 
+    // hint depends on free space
     private void OnInventoryChanged(ResourceType type, int count)
     {
-        UpdateCount(type, count);
-        // the hint also depends on the free space
-        OnTargetChanged(gatherer != null ? gatherer.CurrentTarget : null);
+        Refresh();
     }
 
-    // moves the hint up while the inventory panel is open
+    public void SetBuilding(bool value)
+    {
+        isBuilding = value;
+        Refresh();
+    }
+
+    // makes room for the inventory panel
     public void SetHintOffset(float offset)
     {
-        hintRect.anchoredPosition = hintPosition + Vector2.up * offset;
+        hintOffset = Vector2.up * offset;
+        hintRect.anchoredPosition = hintPosition + hintOffset;
     }
 
-    private void UpdateCount(ResourceType type, int count)
+    private void OnRefused()
     {
-        switch (type)
+        if (shakeRoutine != null)
         {
-            case ResourceType.Wood:
-                woodText.text = $"Wood: {count}";
-                break;
-            case ResourceType.Stone:
-                stoneText.text = $"Stone: {count}";
-                break;
-            case ResourceType.Berries:
-                berriesText.text = $"Berries: {count}";
-                break;
+            StopCoroutine(shakeRoutine);
         }
+        shakeRoutine = StartCoroutine(ShakeHint());
+    }
+
+    private IEnumerator ShakeHint()
+    {
+        const float Duration = 0.35f;
+        for (float time = 0f; time < Duration; time += Time.deltaTime)
+        {
+            float shake = Mathf.Sin(time * 60f) * 9f * (1f - time / Duration);
+            hintRect.anchoredPosition = hintPosition + hintOffset + Vector2.right * shake;
+            yield return null;
+        }
+        hintRect.anchoredPosition = hintPosition + hintOffset;
+        shakeRoutine = null;
     }
 
     private void OnTargetChanged(ResourceNode target)
     {
-        bool hasTarget = target != null;
-        interactHint.SetActive(hasTarget);
-        if (hasTarget)
+        bool isAtFire = gatherer != null && gatherer.IsAtFire;
+        bool isAtLoot = gatherer != null && gatherer.Loot != null;
+        bool showsTarget = target != null && !(isBuilding && PlayerGatherer.IsHard(target.Type));
+        interactHint.SetActive(notice != null || isAtLoot || showsTarget || isAtFire);
+        if (notice != null)
         {
-            interactHintText.text = inventory != null && !inventory.CanAdd(target.Type)
-                ? "Inventory full"
-                : $"[F] {ActionFor(target.Type)}";
+            interactHintText.text = notice;
+        }
+        else if (isAtLoot)
+        {
+            interactHintText.text = "[F] Take";
+        }
+        else if (showsTarget)
+        {
+            interactHintText.text = HintFor(target);
+        }
+        else if (isAtFire)
+        {
+            interactHintText.text = gatherer.HasWood ? "[F] Add wood" : "Needs wood";
         }
     }
 
-    // action text for each resource
+    private string HintFor(ResourceNode target)
+    {
+        if (gatherer != null && !gatherer.HasToolFor(target))
+        {
+            return target.NeedsAxe ? "Need axe" : "Need pickaxe";
+        }
+        if (inventory != null && !inventory.CanAdd(target.Type))
+        {
+            return "Inventory full";
+        }
+        return $"[{(PlayerGatherer.IsHard(target.Type) ? "LMB" : "F")}] {ActionFor(target.Type)}";
+    }
+
     private static string ActionFor(ResourceType type)
     {
         switch (type)
@@ -108,9 +182,10 @@ public class HUDController : MonoBehaviour
             case ResourceType.Wood:
                 return "Chop";
             case ResourceType.Stone:
+            case ResourceType.Iron:
                 return "Break";
             default:
-                return "Gather";
+                return "Pick";
         }
     }
 }

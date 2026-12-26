@@ -2,18 +2,17 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// quick bar (always visible) + the rest of the slots, opened with Tab; the game keeps running
-// drag = move, drag outside = drop on the ground, right click = eat
-// prefab: _Prefabs/Resources/UI/InventoryUI, added to the HUD by InventoryBootstrap
+// the quick bar and the bag
 public class InventoryUI : MonoBehaviour
 {
-    private const string ResourcePath = "UI/InventoryUI"; // inside a Resources folder
+    private const string ResourcePath = "UI/InventoryUI";
 
     [Header("Slots (the quick bar first, same order as in PlayerInventory)")]
     [SerializeField] private InventorySlotUI[] slots;
 
-    [Header("Panel opened with Tab")]
+    [Header("The bag")]
     [SerializeField] private RectTransform panel;
+    [SerializeField] private float rowHeight = 118f; // crafting row and build row
 
     [Header("Item under the mouse")]
     [SerializeField] private Image dragIcon;
@@ -21,14 +20,14 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] private TMP_Text tooltipTitle;
     [SerializeField] private TMP_Text tooltipText;
 
-    public bool IsOpen => panel.gameObject.activeSelf;
-
     private PlayerInventory inventory;
     private PlayerItemActions actions;
+    private PlayerModes modes;
     private HUDController hud;
-    private PlayerControls controls;
     private InventorySlotUI hoveredSlot;
     private InventorySlotUI draggedSlot;
+
+    public static InventoryUI Current { get; private set; }
 
     public static InventoryUI CreateFromResources(Transform parent)
     {
@@ -36,78 +35,54 @@ public class InventoryUI : MonoBehaviour
         return prefab != null ? Instantiate(prefab, parent, false) : null;
     }
 
-    public void Initialize(PlayerInventory targetInventory, PlayerItemActions targetActions, HUDController targetHud)
+    public void Initialize(PlayerInventory targetInventory, PlayerItemActions targetActions, PlayerModes targetModes, HUDController targetHud)
     {
         inventory = targetInventory;
         actions = targetActions;
+        modes = targetModes;
         hud = targetHud;
         for (int i = 0; i < slots.Length; i++)
         {
             slots[i].Setup(this, i);
         }
         inventory.SlotsChanged += Refresh;
+        modes.Changed += OnModeChanged;
         Refresh();
     }
 
     void Awake()
     {
-        controls = new PlayerControls();
+        Current = this;
         panel.gameObject.SetActive(false);
         dragIcon.gameObject.SetActive(false);
         tooltip.gameObject.SetActive(false);
     }
 
-    void OnEnable()
-    {
-        controls.Player.Enable();
-    }
-
-    void OnDisable()
-    {
-        controls.Player.Disable();
-    }
-
     void OnDestroy()
     {
-        controls.Dispose();
+        if (Current == this)
+        {
+            Current = null;
+        }
         if (inventory != null)
         {
             inventory.SlotsChanged -= Refresh;
         }
-    }
-
-    void Update()
-    {
-        // paused or game over
-        if (Time.timeScale <= 0f)
+        if (modes != null)
         {
-            Close();
-            return;
-        }
-
-        if (controls.Player.Inventory.WasPressedThisFrame())
-        {
-            SetOpen(!IsOpen);
+            modes.Changed -= OnModeChanged;
         }
     }
 
-    public void Close()
+    private void OnModeChanged(PlayerMode mode)
     {
         CancelDrag();
         HideTooltip();
-        if (IsOpen)
-        {
-            SetOpen(false);
-        }
-    }
-
-    private void SetOpen(bool open)
-    {
-        CancelDrag();
-        HideTooltip();
-        panel.gameObject.SetActive(open);
-        // the panel covers the place of the "[F] Chop" hint, so the hint goes above it
-        hud.SetHintOffset(open ? panel.rect.height + 6f : 0f);
+        panel.gameObject.SetActive(mode == PlayerMode.Bag);
+        // moves the hint above the panel
+        float height = mode == PlayerMode.Bag ? panel.rect.height : mode == PlayerMode.None ? 0f : rowHeight;
+        hud.SetHintOffset(height > 0f ? height + 6f : 0f);
+        hud.SetBuilding(mode == PlayerMode.Build);
     }
 
     private void Refresh()
@@ -117,7 +92,7 @@ public class InventoryUI : MonoBehaviour
             slots[i].Show(inventory.GetSlot(i));
         }
 
-        // the dragged item can disappear in the meantime (eaten with R, used for a campfire)
+        // the dragged item may be gone
         if (draggedSlot != null && inventory.GetSlot(draggedSlot.Index).IsEmpty)
         {
             CancelDrag();
@@ -144,14 +119,25 @@ public class InventoryUI : MonoBehaviour
             return;
         }
 
-        tooltipTitle.text = stack.Item.DisplayName;
-        tooltipText.text = stack.Item.IsEdible
-            ? $"{stack.Item.Description}\nRight click - Eat"
-            : stack.Item.Description;
+        string text = stack.Item.IsEdible ? $"{stack.Item.Description}\nRight click - Eat" : stack.Item.Description;
+        FillTooltip(stack.Item.DisplayName, text, (RectTransform)slot.transform);
+    }
 
-        // above the slot
-        RectTransform slotRect = (RectTransform)slot.transform;
-        tooltip.position = slotRect.TransformPoint(new Vector3(slotRect.rect.center.x, slotRect.rect.yMax + 10f, 0f));
+    // for tools and crafting cards
+    public void ShowTooltip(ItemData item, RectTransform place)
+    {
+        hoveredSlot = null;
+        tooltip.gameObject.SetActive(true);
+        int level = PlayerGear.LevelOf(item.Type);
+        string damage = level > 0 ? $"\nDamage {inventory.GetComponent<PlayerAttack>().DamageWith(level)}" : string.Empty;
+        FillTooltip(item.DisplayName, item.Description + damage, place);
+    }
+
+    private void FillTooltip(string title, string text, RectTransform place)
+    {
+        tooltipTitle.text = title;
+        tooltipText.text = text;
+        tooltip.position = place.TransformPoint(new Vector3(place.rect.center.x, place.rect.yMax + 10f, 0f));
     }
 
     public void HideTooltip()
@@ -178,7 +164,7 @@ public class InventoryUI : MonoBehaviour
 
     public void Drag(Vector2 mousePosition)
     {
-        // the HUD canvas is Screen Space - Overlay, so its world position is the screen position
+        // works only with an overlay canvas
         if (draggedSlot != null)
         {
             dragIcon.transform.position = mousePosition;
@@ -197,7 +183,7 @@ public class InventoryUI : MonoBehaviour
         ShowTooltip(target);
     }
 
-    // droppedOn = the UI object under the mouse (null = the game world)
+    // droppedOn is null outside the UI
     public void EndDrag(GameObject droppedOn)
     {
         if (draggedSlot == null)

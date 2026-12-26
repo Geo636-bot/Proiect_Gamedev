@@ -1,17 +1,20 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
-// main menu: Play, Settings (shared SettingsPanel prefab, the audio settings go in it later), Quit
+// buttons of the main menu
 public class MainMenuController : MonoBehaviour
 {
     [Header("Scenes")]
     [SerializeField] private string gameSceneName = "Game";
 
     [Header("Buttons")]
+    [SerializeField] private Button continueButton;
     [SerializeField] private Button playButton;
     [SerializeField] private Button settingsButton;
     [SerializeField] private Button quitButton;
@@ -23,8 +26,13 @@ public class MainMenuController : MonoBehaviour
     [Tooltip("if set, the title shows the Product Name from Player Settings")]
     [SerializeField] private TMP_Text titleText;
 
+    private bool hasSave;
+    private bool isAsking; // asking before deleting the save
+    private float askedTime;
+
     void OnEnable()
     {
+        Bind(continueButton, Continue);
         Bind(playButton, Play);
         Bind(settingsButton, OpenSettings);
         Bind(quitButton, Quit);
@@ -36,6 +44,7 @@ public class MainMenuController : MonoBehaviour
 
     void OnDisable()
     {
+        Unbind(continueButton, Continue);
         Unbind(playButton, Play);
         Unbind(settingsButton, OpenSettings);
         Unbind(quitButton, Quit);
@@ -47,7 +56,7 @@ public class MainMenuController : MonoBehaviour
 
     void Start()
     {
-        // if we come back from a paused game, time would still be stopped
+        // time may still be paused
         Time.timeScale = 1f;
 
         if (titleText != null)
@@ -59,11 +68,67 @@ public class MainMenuController : MonoBehaviour
             settingsPanel.gameObject.SetActive(false);
         }
 
-        // so the menu also works with arrows / gamepad, not only the mouse
-        Select(playButton);
+        hasSave = RunSave.TryRead(out RunSave save);
+        continueButton.gameObject.SetActive(hasSave);
+        if (hasSave)
+        {
+            LabelOf(continueButton).text = $"Continue  Day {save.day}";
+            LabelOf(playButton).text = "New game";
+        }
+
+        // for keyboard and gamepad
+        Select(hasSave ? continueButton : playButton);
+    }
+
+    private static TMP_Text LabelOf(Button button)
+    {
+        return button.GetComponentInChildren<TMP_Text>(true);
+    }
+
+    void Update()
+    {
+        bool back =
+            (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) ||
+            (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame);
+        if (back && settingsPanel != null && settingsPanel.IsOpen)
+        {
+            settingsPanel.Close();
+        }
+    }
+
+    public void Continue()
+    {
+        RunSave.IsContinuing = true;
+        StartGame();
     }
 
     public void Play()
+    {
+        if (hasSave && !isAsking)
+        {
+            StartCoroutine(Ask());
+            return;
+        }
+        if (isAsking && Time.unscaledTime < askedTime + 0.5f)
+        {
+            return; // ignore a double click
+        }
+        RunSave.Delete();
+        RunSave.IsContinuing = false;
+        StartGame();
+    }
+
+    private IEnumerator Ask()
+    {
+        isAsking = true;
+        askedTime = Time.unscaledTime;
+        LabelOf(playButton).text = "Sure?";
+        yield return new WaitForSecondsRealtime(2f);
+        LabelOf(playButton).text = "New game";
+        isAsking = false;
+    }
+
+    private void StartGame()
     {
         if (!Application.CanStreamedLevelBeLoaded(gameSceneName))
         {
@@ -81,7 +146,7 @@ public class MainMenuController : MonoBehaviour
         }
     }
 
-    // back on the Settings button, so the keyboard / gamepad keeps working
+    // keeps keyboard and gamepad working
     private void OnSettingsClosed()
     {
         Select(settingsButton);

@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ItemData
   resourceType: 2
   displayName: Berries
-  description: Fills up some hunger.
+  description: Sweet.
   icon: {fileID: 21300000, guid: a0da45320896bd34d9becfa5629a8e60, type: 3}
-  maxStack: 20
+  maxStack: 30
+  hungerRestore: 25
+  healthRestore: 0

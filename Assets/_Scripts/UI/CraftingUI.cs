@@ -1,28 +1,38 @@
+using System.Collections.Generic;
 using UnityEngine;
 
-// keeps the campfire and spear cards up to date
+// crafting row above the quick bar
 public class CraftingUI : MonoBehaviour
 {
-    [SerializeField] private CraftCardUI campfireCard;
-    [SerializeField] private CraftCardUI spearCard;
-    [SerializeField] private float refreshInterval = 0.2f;
+    [SerializeField] private GameObject row;
+    [SerializeField] private CraftCardUI cardTemplate;
+    [SerializeField] private float refreshInterval = 0.15f;
 
     private PlayerInventory inventory;
-    private CampfireCrafter campfire;
-    private SpearCrafter spear;
+    private PlayerCrafting crafting;
+    private PlayerModes modes;
+    private CraftCardUI[] cards;
     private float nextRefreshTime;
 
-    public void Initialize(PlayerInventory targetInventory, CampfireCrafter campfireCrafter, SpearCrafter spearCrafter)
+    public void Initialize(PlayerInventory targetInventory, PlayerCrafting targetCrafting, PlayerModes targetModes)
     {
         inventory = targetInventory;
-        campfire = campfireCrafter;
-        spear = spearCrafter;
+        crafting = targetCrafting;
+        modes = targetModes;
+
+        cards = new CraftCardUI[crafting.Recipes.Length];
+        for (int i = 0; i < cards.Length; i++)
+        {
+            cards[i] = Instantiate(cardTemplate, cardTemplate.transform.parent);
+            cards[i].Setup(crafting.Recipes[i], crafting);
+        }
+        cardTemplate.gameObject.SetActive(false);
+
         inventory.SlotsChanged += Refresh;
-        campfire.CampfireCrafted += campfireCard.PlayDone;
-        campfire.CampfireRefueled += campfireCard.PlayDone;
-        campfire.CampfireFailed += campfireCard.PlayFail;
-        spear.Failed += spearCard.PlayFail;
-        Refresh();
+        modes.Changed += OnModeChanged;
+        crafting.Crafted += OnCrafted;
+        crafting.Failed += OnFailed;
+        OnModeChanged(modes.Current);
     }
 
     void OnDestroy()
@@ -31,40 +41,59 @@ public class CraftingUI : MonoBehaviour
         {
             inventory.SlotsChanged -= Refresh;
         }
-        if (campfire != null)
+        if (modes != null)
         {
-            campfire.CampfireCrafted -= campfireCard.PlayDone;
-            campfire.CampfireRefueled -= campfireCard.PlayDone;
-            campfire.CampfireFailed -= campfireCard.PlayFail;
+            modes.Changed -= OnModeChanged;
         }
-        if (spear != null)
+        if (crafting != null)
         {
-            spear.Failed -= spearCard.PlayFail;
+            crafting.Crafted -= OnCrafted;
+            crafting.Failed -= OnFailed;
         }
     }
 
     void Update()
     {
-        // the campfire card also depends on the fire next to the player
-        if (inventory != null && Time.time >= nextRefreshTime)
+        // some recipes need a fire nearby
+        if (row.activeSelf && Time.time >= nextRefreshTime)
         {
-            nextRefreshTime = Time.time + refreshInterval;
             Refresh();
         }
     }
 
+    private void OnModeChanged(PlayerMode mode)
+    {
+        row.SetActive(mode == PlayerMode.Craft);
+        Refresh();
+    }
+
     private void Refresh()
     {
-        if (campfire.CanRefuel)
+        if (!row.activeSelf)
         {
-            campfireCard.Show(inventory, campfire.RefuelWoodCost, 0);
-        }
-        else
-        {
-            campfireCard.Show(inventory, campfire.WoodCost, campfire.StoneCost);
+            return;
         }
 
-        spearCard.gameObject.SetActive(!spear.HasSpear);
-        spearCard.Show(inventory, spear.WoodCost, spear.StoneCost);
+        nextRefreshTime = Time.time + refreshInterval;
+        List<RecipeData> available = crafting.GetAvailable();
+        foreach (CraftCardUI card in cards)
+        {
+            card.Refresh(inventory, available.IndexOf(card.Recipe));
+        }
+    }
+
+    private void OnCrafted(RecipeData recipe)
+    {
+        CardFor(recipe).PlayDone();
+    }
+
+    private void OnFailed(RecipeData recipe)
+    {
+        CardFor(recipe).PlayFail();
+    }
+
+    private CraftCardUI CardFor(RecipeData recipe)
+    {
+        return System.Array.Find(cards, card => card.Recipe == recipe);
     }
 }
